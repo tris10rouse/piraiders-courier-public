@@ -1,0 +1,163 @@
+name: publish
+# Row C-038: each push to main whose every check passed becomes a GitHub release of this repository
+# (docs/contract/updates.md U1, M1-M5, no pack): not a draft, not a prerelease, marked latest, tagged
+# courier-<version>, carrying release-manifest.json and the parts of the Windows build, nothing else. The newest 5 of
+# its own releases are kept; a release it did not make is never touched. The decision is tools/release.js decide.
+# Only the release job can write, and it runs only main's own tools: the judged commit is built without a write token.
+on:
+  workflow_run:
+    workflows: [check]
+    types: [completed]
+    branches: [main]
+permissions:
+  contents: read
+# One publish at a time; a newer one waits for the one running.
+concurrency:
+  group: publish
+  cancel-in-progress: false
+jobs:
+  decide:
+    # Never for a fork or a pull request: the decision checks again, from this repository's own main.
+    if: github.event.workflow_run.event == 'push' && github.event.workflow_run.head_repository.full_name == github.repository
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+      checks: read
+    outputs:
+      go: ${{ steps.decide.outputs.go }}
+      version: ${{ steps.decide.outputs.version }}
+      tag: ${{ steps.decide.outputs.tag }}
+    steps:
+      # The tools come from main as it is now (never from the commit being judged); the commit is read with git show.
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22.23.5
+      - name: decide
+        id: decide
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ github.event.workflow_run.head_sha }}
+          EVENT: ${{ github.event.workflow_run.event }}
+          BRANCH: ${{ github.event.workflow_run.head_branch }}
+          HEAD_REPO: ${{ github.event.workflow_run.head_repository.full_name }}
+        run: |
+          set +e
+          line=$(node tools/release.js decide --sha "$SHA" --event "$EVENT" --branch "$BRANCH" --head-repo "$HEAD_REPO")
+          code=$?
+          set -e
+          echo "$line"
+          if [ "$code" = 0 ]; then
+            version=$(sed -n 's/^PUBLISH_GO version=\([^ ]*\) tag=.*$/\1/p' <<< "$line")
+            echo "go=true" >> "$GITHUB_OUTPUT"
+            echo "version=$version" >> "$GITHUB_OUTPUT"
+            echo "tag=courier-$version" >> "$GITHUB_OUTPUT"
+          elif [ "$code" = 2 ]; then
+            echo "go=false" >> "$GITHUB_OUTPUT"
+          else
+            exit 1
+          fi
+  build:
+    # The judged commit's own code runs here, with a read-only token that is not kept in the checkout.
+    needs: decide
+    if: needs.decide.outputs.go == 'true'
+    runs-on: windows-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22.23.5
+      - name: build (the Windows job's folder, its version stamped)
+        shell: pwsh
+        env:
+          VERSION: ${{ needs.decide.outputs.version }}
+        run: |
+          node packaging/build.js --out dist --version $env:VERSION
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          Compress-Archive -Path "dist/PiRaiders Courier" -DestinationPath "dist/piraiders-courier-$env:VERSION-win-x64.zip"
+      - name: parts and manifest
+        shell: bash
+        env:
+          VERSION: ${{ needs.decide.outputs.version }}
+          SHA: ${{ github.event.workflow_run.head_sha }}
+        run: node tools/release.js parts --build "dist/piraiders-courier-$VERSION-win-x64.zip" --out dist/release --version "$VERSION" --commit "$SHA"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-parts
+          path: dist/release/
+          if-no-files-found: error
+          retention-days: 1
+  release:
+    # The only job that can write: main's own tools, the parts as the build job made them, every call by release id.
+    needs: [decide, build]
+    if: needs.decide.outputs.go == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+      TAG: ${{ needs.decide.outputs.tag }}
+      SHA: ${{ github.event.workflow_run.head_sha }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22.23.5
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-parts
+          path: dist/release
+      - name: draft
+        id: create
+        shell: bash
+        run: |
+          id=$(gh api -X POST "repos/$REPO/releases" -f tag_name="$TAG" -f target_commitish="$SHA" -f name="$TAG" -f body="" -F draft=true -F prerelease=false --jq .id)
+          echo "id=$id" >> "$GITHUB_OUTPUT"
+          for f in dist/release/*; do
+            curl --fail --silent --show-error -o /dev/null -X POST -H "Authorization: Bearer $GH_TOKEN" \
+              -H "Accept: application/vnd.github+json" -H "Content-Type: application/octet-stream" --data-binary "@$f" \
+              "https://uploads.github.com/repos/$REPO/releases/$id/assets?name=$(basename "$f")"
+          done
+          node tools/release.js verify --stage draft --id "$id" --dir dist/release
+      - name: live and latest
+        shell: bash
+        env:
+          ID: ${{ steps.create.outputs.id }}
+        run: |
+          gh api -X PATCH "repos/$REPO/releases/$ID" -F draft=false -F prerelease=false -f make_latest=true --jq .id
+          node tools/release.js verify --stage live --id "$ID" --dir dist/release
+      - name: remove the draft this run made (a rerun can then publish)
+        if: failure() && steps.create.outputs.id != ''
+        shell: bash
+        env:
+          ID: ${{ steps.create.outputs.id }}
+        run: |
+          line=$(node tools/release.js cleanup --id "$ID")
+          echo "$line"
+          if [ "$line" = "RELEASE_CLEANUP id=$ID" ]; then gh api -X DELETE "repos/$REPO/releases/$ID"; fi
+      - name: keep the newest 5
+        shell: bash
+        run: |
+          line=$(node tools/release.js prune)
+          echo "$line"
+          for pair in $(sed -n 's/^PUBLISH_PRUNE n=[0-9]* \(.*\)$/\1/p' <<< "$line" | tr ',' ' '); do
+            id="${pair%%=*}"; tag="${pair#*=}"
+            gh api -X DELETE "repos/$REPO/releases/$id"
+            n=$(gh api "repos/$REPO/git/matching-refs/tags/$tag" --jq "map(select(.ref == \"refs/tags/$tag\")) | length")
+            if [ "$n" = 1 ]; then gh api -X DELETE "repos/$REPO/git/refs/tags/$tag"; fi
+          done

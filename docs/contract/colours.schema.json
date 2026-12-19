@@ -1,0 +1,32 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.piraiders.invalid/exchange/colours.schema.json",
+  "x-contract": "piraiders-board-colours/1",
+  "title": "To Boards/<boardKey>/colours.json (1.0, frozen Dec 2, 2026; a change is piraiders-board-colours/2): the school colours one board's machines need. board-list.md › The colours file.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["contractVersion", "boardKey", "schoolYear", "schools"],
+  "properties": {
+    "contractVersion": { "const": "piraiders-board-colours/1" },
+    "boardKey": { "$ref": "board-list.schema.json#/$defs/boardKey" },
+    "schoolYear": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{4}$" },
+    "schools": {
+      "description": "Team code (a school's Shorthand, as a logo's teamCode) → its colours from Schools › Primary Colour and Secondary Colour, #RRGGBB in capitals, null when not set. Both of our schools and this season's opponents at this board.",
+      "type": "object",
+      "maxProperties": 200,
+      "propertyNames": { "pattern": "^(?!(?:CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])$)[A-Z0-9]{1,12}$" },
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["primary", "secondary"],
+        "properties": {
+          "primary": { "anyOf": [{ "type": "null" }, { "$ref": "#/$defs/hex" }] },
+          "secondary": { "anyOf": [{ "type": "null" }, { "$ref": "#/$defs/hex" }] }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "hex": { "type": "string", "pattern": "^#[0-9A-F]{6}$" }
+  }
+}

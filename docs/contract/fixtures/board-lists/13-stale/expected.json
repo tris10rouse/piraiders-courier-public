@@ -1,0 +1,10 @@
+{
+  "why": "L6: sequence 11 after 12 was applied.",
+  "folder": "BD0001",
+  "prior": {
+    "listSequence": 12,
+    "schoolYear": "2026-2027",
+    "bytes": "board-lists/01-valid/list.json"
+  },
+  "result": "STALE"
+}

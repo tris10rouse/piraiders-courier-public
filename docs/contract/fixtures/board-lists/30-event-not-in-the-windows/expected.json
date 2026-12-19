@@ -1,0 +1,10 @@
+{
+  "why": "Draft 0.3 (L8, S-e): an entry names an event that is not one of the list's windows, so its hold can't be worked out. The whole list is refused.",
+  "folder": "BD0001",
+  "prior": {
+    "listSequence": 12,
+    "schoolYear": "2026-2027",
+    "bytes": "board-lists/01-valid/list.json"
+  },
+  "result": "WINDOW_INVALID"
+}

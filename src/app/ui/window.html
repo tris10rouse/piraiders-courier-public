@@ -1,0 +1,627 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PiRaiders Courier</title>
+<style>
+  :root {
+    --bg: #F7F4EE; --panel: #FFFFFF; --off: #F1EEE7; --line: #E1DDD4; --ink: #1F2430; --muted: #586074;
+    --accent: #E0762B; --ok: #2E7D43; --warn: #B42318;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.4 "Segoe UI", system-ui, sans-serif; }
+  header { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 14px 20px; background: var(--ink); color: #FFF; }
+  header h1 { margin: 0; font-size: 17px; font-weight: 600; }
+  header .saved { font-size: 13px; opacity: 0; transition: opacity 200ms ease-out; }
+  header .saved.show { opacity: 1; }
+  main { padding: 16px 20px 24px; max-width: 900px; }
+  .status { display: flex; align-items: center; gap: 8px; margin: 0 0 14px; color: var(--muted); }
+  .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--warn); flex: none; }
+  .dot.green { background: var(--ok); }
+  .dot.paused { background: var(--accent); }
+  .item { display: grid; grid-template-columns: 150px 1fr; gap: 2px 14px; padding: 10px 14px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; margin-bottom: 6px; }
+  .item .when { color: var(--muted); font-size: 13px; }
+  .item .what { font-weight: 600; overflow-wrap: anywhere; }
+  .item .words { grid-column: 2; font-size: 14px; }
+  .item .words.bad { color: var(--warn); font-weight: 600; }
+  .item .file { grid-column: 2; color: var(--muted); font-size: 13px; font-family: Consolas, monospace; overflow-wrap: anywhere; }
+  @media (max-width: 640px) { .item { grid-template-columns: 1fr; } .item .words, .item .file { grid-column: 1; } }
+  .job { display: grid; grid-template-columns: minmax(180px, 220px) 1fr auto; align-items: center; gap: 6px 14px;
+    padding: 12px 14px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; margin-bottom: 8px; }
+  .job.off { background: var(--off); }
+  .job.off .name { color: var(--muted); }
+  .name { font-weight: 700; font-size: 16px; }
+  .where { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; min-width: 0; }
+  .folder { font-family: Consolas, monospace; font-size: 13px; background: #FBEBDD; border-radius: 4px; padding: 2px 8px; overflow-wrap: anywhere; }
+  .hint { color: var(--muted); font-size: 13px; }
+  .problem { color: var(--warn); font-weight: 600; font-size: 13px; }
+  .acts { display: flex; gap: 8px; }
+  button { font: inherit; font-size: 14px; padding: 6px 12px; border-radius: 6px; border: 1px solid var(--line); background: #FFF; color: var(--ink); cursor: pointer; }
+  button:hover { border-color: var(--accent); }
+  button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  button:disabled { opacity: 0.5; cursor: default; }
+  .note { margin-top: 14px; color: var(--muted); font-size: 13px; }
+  .version { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 8px 0; border-top: 1px solid var(--line); }
+  .version:first-of-type { border-top: none; }
+  .vname { font-family: Consolas, monospace; font-size: 13px; overflow-wrap: anywhere; }
+  .vday { color: var(--muted); font-size: 13px; }
+  .said { margin: 0 0 12px; font-weight: 600; }
+  .said.ok { color: var(--ok); }
+  .said.bad { color: var(--warn); }
+  .paused { padding: 12px 14px; margin: 0 0 14px; background: #FDECEA; border: 1px solid #F3C1BB; border-radius: 8px; }
+  .paused p { margin: 0 0 8px; }
+  .later { padding: 24px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; }
+  .step { padding: 14px 16px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; margin-bottom: 10px; }
+  .step.waiting { background: var(--off); }
+  .step h2 { margin: 0 0 8px; font-size: 16px; display: flex; gap: 10px; align-items: baseline; }
+  .step h2 .tick { color: var(--ok); font-size: 14px; font-weight: 600; }
+  .choices { display: flex; flex-wrap: wrap; gap: 8px; margin: 6px 0 10px; }
+  .choices button.chosen { border-color: var(--accent); font-weight: 700; background: #FBEBDD; }
+  .boards label { display: flex; gap: 8px; align-items: center; padding: 4px 0; }
+  .pairrow { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 6px 0; }
+  input[type=text] { font: inherit; font-size: 15px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px; }
+  input.keyid { width: 6em; }
+  input.code { width: 32em; max-width: 100%; font-family: Consolas, monospace; letter-spacing: 1px; }
+  .primary { background: var(--accent); border-color: var(--accent); color: #FFF; font-weight: 600; }
+  .lines p { margin: 4px 0; }
+  .pjob { margin-top: 10px; }
+  .pjob .files { margin: 4px 0 0; padding-left: 18px; font-family: Consolas, monospace; font-size: 13px; color: var(--muted); }
+  .board { padding: 12px 14px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; margin-bottom: 12px; }
+  .board .head { display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 4px 12px; margin-bottom: 8px; }
+  .sync { font-size: 13px; color: var(--muted); }
+  .sync.synced { color: var(--ok); font-weight: 600; }
+  table.btns { width: 100%; border-collapse: collapse; }
+  table.btns th { text-align: left; font-size: 13px; color: var(--muted); font-weight: 600; padding: 4px 8px 6px 0; border-bottom: 1px solid var(--line); }
+  table.btns td { padding: 6px 8px 6px 0; border-bottom: 1px solid var(--line); vertical-align: middle; overflow-wrap: anywhere; }
+  table.btns tr:last-child td { border-bottom: none; }
+  .bname { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+  .edited { font-size: 12px; color: var(--accent); font-weight: 600; }
+  select { font: inherit; font-size: 14px; padding: 5px 6px; border: 1px solid var(--line); border-radius: 6px; max-width: 100%; background: #FFF; color: var(--ink); }
+  .chk.there { color: var(--ok); font-weight: 600; }
+  .chk.missing { color: var(--warn); font-weight: 600; }
+  .chk.unknown { color: var(--muted); }
+  .addrow { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 10px; }
+  .addrow input[type=text] { width: 16em; max-width: 100%; }
+  .tomake { margin-top: 10px; padding-top: 8px; border-top: 1px dashed var(--line); }
+  .tomake p { margin: 4px 0; }
+  @media (max-width: 640px) { table.btns th:nth-child(3), table.btns td:nth-child(3) { white-space: nowrap; } }
+  @media (max-width: 640px) { .job { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<header><h1 id="title">PiRaiders Courier</h1><span class="saved" id="saved">Saved ✓</span></header>
+<main id="main"><p class="status">Loading…</p></main>
+<script>
+'use strict';
+const api = location.pathname.replace(/\/?$/, '/') + 'api/';
+const SCREENS = { jobs: 'Jobs', buttons: 'Buttons', practice: 'Practice run', restore: 'Restore', recent: 'Recent deliveries' };
+const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+let busy = false;
+
+function flashSaved() {
+  const s = document.getElementById('saved');
+  s.classList.add('show');
+  setTimeout(() => s.classList.remove('show'), 1600);
+}
+
+async function call(path, body) {
+  const opts = body ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : {};
+  const r = await fetch(api + path, opts);
+  return r.json();
+}
+
+function drawJobs(sc, said) {
+  document.getElementById('title').textContent = 'PiRaiders Courier · ' + sc.machine + ' · Jobs';
+  const main = document.getElementById('main');
+  main.replaceChildren();
+  const st = el('p', 'status');
+  st.append(el('span', 'dot' + (sc.colour === 'green' ? ' green' : sc.colour === 'paused' ? ' paused' : '')), el('span', null, sc.status));
+  main.append(st);
+  if (said) main.append(el('p', 'said ' + (said.ok ? 'ok' : 'bad'), said.words));
+  if (sc.setupNeeded) {
+    const box = el('div', 'paused');
+    box.append(el('p', 'problem', 'This machine isn’t set up yet, so nothing is delivered.'));
+    const b = el('button', 'primary', 'Set up this machine…');
+    b.addEventListener('click', () => { location.hash = 'setup'; });
+    box.append(b);
+    main.append(box);
+  }
+  if (sc.driveNote) {
+    const p = el('p', 'hint drive', sc.driveNote + ' ');
+    const b = el('button', null, 'Set up this machine…');
+    b.addEventListener('click', () => { location.hash = 'setup'; });
+    p.append(b);
+    main.append(p);
+  }
+  if (sc.paused) {
+    const box = el('div', 'paused');
+    box.append(el('p', 'problem', sc.paused.words), el('p', 'hint', sc.paused.explain));
+    const b = el('button', null, sc.paused.button);
+    b.addEventListener('click', () => resetRestored(sc.paused, b));
+    box.append(b);
+    main.append(box);
+  }
+  for (const j of sc.jobs) {
+    const row = el('div', 'job' + (j.on ? '' : ' off'));
+    row.append(el('div', 'name', (j.on ? '● On · ' : '○ Off · ') + j.name));
+    const where = el('div', 'where');
+    if (j.folder) where.append(el('span', 'folder', j.folder));
+    if (j.problem) where.append(el('span', 'problem', j.problem));
+    where.append(el('span', 'hint', j.hint));
+    row.append(where);
+    const acts = el('div', 'acts');
+    if (j.on) {
+      const pick = el('button', null, j.folder ? 'Change folder…' : 'Choose folder…');
+      pick.addEventListener('click', () => act('jobs/' + j.id + '/folder', {}, pick));
+      acts.append(pick);
+    }
+    const sw = el('button', null, j.on ? 'Switch off' : 'Switch on');
+    sw.addEventListener('click', () => act('jobs/' + j.id + '/on', { on: !j.on }, sw));
+    acts.append(sw);
+    row.append(acts);
+    main.append(row);
+  }
+  main.append(el('p', 'note', 'Media that no job here covers is skipped. The folder picker opens on this machine; your choice is saved at once.'));
+}
+
+const dayOf = ms => new Date(ms).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' });
+
+function drawRestore(sc, said) {
+  document.getElementById('title').textContent = 'PiRaiders Courier · ' + sc.machine + ' · Restore';
+  const main = document.getElementById('main');
+  main.replaceChildren();
+  if (said) main.append(el('p', 'said ' + (said.ok ? 'ok' : 'bad'), said.words));
+  if (sc.problem) main.append(el('p', 'problem', sc.problem));
+  if (!sc.jobs.length && !sc.problem) main.append(el('p', 'status', 'No earlier versions are kept on this machine yet.'));
+  for (const j of sc.jobs) {
+    const box = el('div', 'job');
+    box.style.display = 'block';
+    box.append(el('div', 'name', j.name));
+    if (j.why) box.append(el('p', 'problem', j.why));
+    for (const v of j.versions) {
+      const row = el('div', 'version');
+      const what = el('div');
+      what.append(el('div', 'vname', v.savedName), el('div', 'vday', 'Replaced ' + dayOf(v.keptAtMs)));
+      const b = el('button', null, 'Restore');
+      b.disabled = !j.canRestore;
+      b.addEventListener('click', () => restoreOne(j, v, b));
+      row.append(what, b);
+      box.append(row);
+    }
+    main.append(box);
+  }
+  main.append(el('p', 'note', 'Restore puts that version back in the job’s folder the safe way. The file there now is kept here in turn, so you can go forward again. A file that is open or playing is never touched.'));
+}
+
+const whenOf = ms => new Date(ms).toLocaleString('en-US', { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+
+// Recent deliveries (row C-021): the newest first, each in his words; on this machine only.
+function drawRecent(sc) {
+  document.getElementById('title').textContent = 'PiRaiders Courier · ' + sc.machine + ' · Recent deliveries';
+  const main = document.getElementById('main');
+  main.replaceChildren();
+  if (!sc.items.length) main.append(el('p', 'status', 'Nothing has been delivered on this machine yet.'));
+  for (const i of sc.items) {
+    const row = el('div', 'item');
+    row.append(el('div', 'when', whenOf(i.atMs)), el('div', 'what', i.label + ' · ' + i.job));
+    row.append(el('div', 'words' + (i.ok ? '' : ' bad'), i.words));
+    if (i.savedName !== i.label) row.append(el('div', 'file', i.savedName));
+    main.append(row);
+  }
+  main.append(el('p', 'note', 'The newest 50 deliveries and problems on this machine. A problem shows once; the courier keeps trying by itself.'));
+}
+
+function confirmText(j, v) {
+  const ask = 'Put back ' + v.savedName + ' (' + j.name + ', replaced ' + dayOf(v.keptAtMs) + ')?';
+  return v.warning ? v.warning + '\n\n' + ask : ask;
+}
+
+async function restoreOne(j, v, button) {
+  if (busy) return;
+  if (!confirm(confirmText(j, v))) return;
+  busy = true;
+  button.disabled = true;
+  try {
+    const r = await call('restore/' + v.id, { check: v.check });
+    if (r.screen) drawRestore(r.screen, { ok: r.ok, words: r.words });
+    if (r.ok) flashSaved();
+  } catch (e) {
+    document.getElementById('main').prepend(el('p', 'problem', 'The courier didn’t answer. Open it again from the tray icon.'));
+  } finally { busy = false; }
+}
+
+async function resetRestored(p, button) {
+  if (busy) return;
+  if (!confirm(p.button + '?\n\n' + p.explain)) return;
+  busy = true;
+  button.disabled = true;
+  try {
+    const r = await call('restored/reset', {});
+    if (r.screen) drawJobs(r.screen, { ok: r.ok, words: r.words });
+  } catch (e) {
+    document.getElementById('main').prepend(el('p', 'problem', 'The courier didn’t answer. Open it again from the tray icon.'));
+  } finally { busy = false; }
+}
+
+const failed = () => document.getElementById('main').prepend(el('p', 'problem', 'The courier didn’t answer. Open it again from the tray icon.'));
+
+// The guided setup (row C-019, the deck's slide 8): the four steps on one page, each greyed until the one before is done.
+function step(n, title, done, waiting) {
+  const box = el('section', 'step' + (waiting ? ' waiting' : ''));
+  const h = el('h2', null, n + ' · ' + title);
+  if (done) h.append(el('span', 'tick', '✓ Done'));
+  box.append(h);
+  return box;
+}
+
+function drawSetup(sc, said) {
+  document.getElementById('title').textContent = 'PiRaiders Courier · Set up this machine';
+  const main = document.getElementById('main');
+  main.replaceChildren();
+  if (said && said.words) main.append(el('p', 'said ' + (said.ok ? 'ok' : 'bad'), said.words));
+  if (sc.done) main.append(el('p', 'status', 'This machine is set up and delivering. Changes here are saved at once.'));
+  if (sc.settingsProblem) main.append(el('p', 'problem', sc.settingsProblem));
+  if (sc.setupProblem) main.append(el('p', 'problem', sc.setupProblem));
+
+  const s1 = step(1, 'Which machine?', sc.steps[1], false);
+  const ch = el('div', 'choices');
+  for (const m of sc.machines) {
+    const b = el('button', m.chosen ? 'chosen' : null, (m.chosen ? '● ' : '○ ') + m.label);
+    b.addEventListener('click', () => setupAct('setup/machine', { machineType: m.id }, b));
+    ch.append(b);
+  }
+  s1.append(ch, el('p', 'hint', 'Choosing the machine switches on its jobs. You only point each one at its folder (step 3).'));
+  const rootRow = el('div', 'where');
+  rootRow.append(el('span', 'hint', 'PiRaiders folder in Google Drive:'));
+  if (sc.root) rootRow.append(el('span', 'folder', sc.root));
+  const pick = el('button', null, sc.root ? 'Change…' : 'Choose…');
+  pick.addEventListener('click', () => setupAct('setup/root', {}, pick));
+  rootRow.append(pick);
+  s1.append(rootRow);
+  s1.append(el('p', 'hint', sc.driveHint));
+  if (sc.driveNote) s1.append(el('p', 'hint drive', sc.driveNote));
+  if (sc.rootProblem) s1.append(el('p', 'problem', sc.rootProblem));
+  if (sc.root && !sc.rootProblem) {
+    const bx = el('div', 'boards');
+    bx.append(el('p', 'hint', 'Tick the playback systems this machine serves (as its row in the Scheduler says):'));
+    if (!sc.boards.length) bx.append(el('p', 'problem', 'No playback systems found yet. The Scheduler publishes them; Google Drive may take a minute to bring them here.'));
+    const boxes = [];
+    for (const b of sc.boards) {
+      const lab = el('label');
+      const c = el('input');
+      c.type = 'checkbox'; c.checked = b.ticked; c.value = b.boardKey;
+      c.addEventListener('change', () => setupAct('setup/boards', { boards: boxes.filter(x => x.checked).map(x => x.value) }, c));
+      boxes.push(c);
+      lab.append(c, el('span', null, b.name));
+      bx.append(lab);
+    }
+    s1.append(bx);
+  }
+  main.append(s1);
+
+  const s2 = step(2, 'Pair it', sc.steps[2], !sc.steps[1]);
+  if (sc.paired) s2.append(el('p', 'said ok', 'Paired with key ' + sc.paired.keyId + '.'));
+  s2.append(el('p', 'hint', 'In the Scheduler: Settings › General › Playback Systems › this machine’s row › Pair… shows a key number and a code once. Type them here; the code is kept safe on this machine and never shown again.'));
+  const row = el('div', 'pairrow');
+  const kid = el('input', 'keyid'); kid.type = 'text'; kid.placeholder = 'k1'; kid.autocomplete = 'off'; kid.spellcheck = false; kid.setAttribute('aria-label', 'Key number');
+  const code = el('input', 'code'); code.type = 'text'; code.placeholder = 'The code, in groups of four'; code.autocomplete = 'off'; code.spellcheck = false; code.setAttribute('aria-label', 'Code');
+  const pb = el('button', null, sc.paired ? 'Pair again' : 'Pair');
+  pb.disabled = !sc.steps[1];
+  kid.disabled = code.disabled = !sc.steps[1];
+  // What he typed stays in the boxes until pairing works (only in this page; never saved).
+  kid.value = typed.keyId; code.value = typed.code;
+  kid.addEventListener('input', () => { typed.keyId = kid.value; });
+  code.addEventListener('input', () => { typed.code = code.value; });
+  let chosen = null;
+  if (sc.leaves.length) {
+    const pick = el('div', 'boards');
+    pick.append(el('p', 'hint', 'More than one machine is waiting to be paired. Choose the one made when you pressed Pair… for this machine (the Scheduler’s Pair… window shows the same time):'));
+    for (const l of sc.leaves) {
+      const lab = el('label');
+      const r = el('input');
+      r.type = 'radio'; r.name = 'leaf'; r.value = l.id;
+      r.addEventListener('change', () => { chosen = l.id; });
+      lab.append(r, el('span', null, l.made));
+      pick.append(lab);
+    }
+    s2.append(pick);
+  }
+  pb.addEventListener('click', async () => {
+    const body = { keyId: kid.value, code: code.value, leaf: chosen };
+    const r = await setupAct('setup/pair', body, pb);
+    if (r && r.ok) { typed.keyId = ''; typed.code = ''; const c = document.querySelector('input.code'); if (c) c.value = ''; }
+  });
+  row.append(kid, code, pb);
+  s2.append(row);
+  if (!sc.paired) s2.append(el('p', 'hint', 'Not paired yet? Deliveries still work; the Scheduler hears from this machine once it is paired.'));
+  main.append(s2);
+
+  const s3 = step(3, 'Point the folders', sc.steps[3], !sc.steps[1]);
+  if (!sc.jobs.length) s3.append(el('p', 'hint', 'This machine has no jobs yet.'));
+  for (const j of sc.jobs) {
+    const r = el('div', 'where');
+    r.append(el('span', 'name', j.name));
+    if (j.folder) r.append(el('span', 'folder', j.folder));
+    if (j.problem) r.append(el('span', 'problem', j.problem));
+    const b = el('button', null, j.folder ? 'Change folder…' : 'Choose folder…');
+    b.disabled = !sc.steps[1];
+    b.addEventListener('click', () => setupAct('jobs/' + j.id + '/folder', {}, b));
+    r.append(b);
+    const line = el('div'); line.style.margin = '6px 0'; line.append(r);
+    s3.append(line);
+  }
+  s3.append(el('p', 'hint', 'Switch jobs on or off later in Jobs and folders….'));
+  main.append(s3);
+
+  const s4 = step(4, 'Practice run', false, !(sc.steps[1] && sc.steps[3]));
+  s4.append(el('p', 'hint', 'See what the courier would copy and skip. Nothing is copied.'));
+  const out = el('div', 'lines');
+  const pr = el('button', null, 'Practice run');
+  pr.disabled = !(sc.steps[1] && sc.steps[3]);
+  pr.addEventListener('click', async () => {
+    pr.disabled = true;
+    out.replaceChildren(el('p', 'status', 'Looking…'));
+    try { const r = await call('practice'); out.replaceChildren(practiceBody(r.screen)); } catch (e) { failed(); }
+    pr.disabled = false;
+  });
+  s4.append(pr, out);
+  if (!sc.done) {
+    const go = el('button', 'primary', 'Start delivering');
+    go.disabled = !sc.canStart;
+    go.style.marginTop = '10px'; go.style.display = 'block';
+    go.addEventListener('click', () => setupAct('setup/start', {}, go));
+    s4.append(go);
+    if (sc.startProblem) s4.append(el('p', 'hint', sc.startProblem));
+  }
+  main.append(s4);
+}
+
+function practiceBody(sc) {
+  const box = el('div');
+  for (const l of sc.lines) box.append(el('p', null, l));
+  for (const j of sc.jobs) {
+    const d = el('div', 'pjob');
+    d.append(el('div', 'name', j.name), el('p', j.short ? 'problem' : null, j.words));
+    if (j.folder) d.append(el('span', 'folder', j.folder));
+    const ul = el('ul', 'files');
+    for (const f of j.files) ul.append(el('li', null, f.name + ' · ' + f.size));
+    d.append(ul);
+    box.append(d);
+  }
+  box.append(el('p', 'note', sc.note));
+  return box;
+}
+
+function drawPractice(sc) {
+  document.getElementById('title').textContent = 'PiRaiders Courier · ' + sc.machine + ' · Practice run';
+  const main = document.getElementById('main');
+  main.replaceChildren(practiceBody(sc));
+  const again = el('button', null, 'Run it again');
+  again.addEventListener('click', () => show());
+  main.append(again);
+  if (sc.needsSetup) {
+    const b = el('button', 'primary', 'Set up this machine…');
+    b.style.marginLeft = '8px';
+    b.addEventListener('click', () => { location.hash = 'setup'; });
+    main.append(b);
+  }
+}
+
+// Buttons (row C-020, the deck's slide 9): each Daktronics button's name, the file it plays and whether that file is
+// in its folder, per board this machine serves. A name is typed; a file is picked from what is really in the job's
+// folder. Every change is saved at once and goes to the Scheduler with the next report.
+let buttonsEditing = false;
+function fileSelect(pick, current, label) {
+  const s = el('select');
+  s.setAttribute('aria-label', label);
+  const names = (pick && pick.files) || [];
+  const has = current && names.some(n => n.toLowerCase() === current.toLowerCase());
+  if (current && !has) { const o = el('option', null, current + ' (not in the folder)'); o.value = ''; o.selected = true; s.append(o); }
+  for (const n of names) {
+    const o = el('option', null, n); o.value = n;
+    if (current && n.toLowerCase() === current.toLowerCase()) o.selected = true;
+    s.append(o);
+  }
+  return s;
+}
+
+function drawButtons(sc, said) {
+  buttonsEditing = false;
+  document.getElementById('title').textContent = 'PiRaiders Courier · ' + sc.machine + ' · Buttons';
+  const main = document.getElementById('main');
+  main.replaceChildren();
+  if (said && said.words) main.append(el('p', 'said ' + (said.ok ? 'ok' : 'bad'), said.words));
+  if (sc.problem) main.append(el('p', 'problem', sc.problem));
+  if (sc.buttonsProblem) main.append(el('p', 'problem', sc.buttonsProblem));
+  if (!sc.boards.length && !sc.problem) main.append(el('p', 'status', 'No playback system’s list has been read on this machine yet. The buttons show once the courier has read its playback systems’ lists.'));
+  const pickOf = job => sc.picks.find(p => p.job === job) || null;
+  for (const b of sc.boards) {
+    const box = el('section', 'board');
+    const head = el('div', 'head');
+    head.append(el('div', 'name', b.boardName), el('span', 'sync' + (b.sync === 'synced' ? ' synced' : ''), b.syncWords));
+    box.append(head);
+    if (b.buttons.length) {
+      const t = el('table', 'btns');
+      const hr = el('tr');
+      hr.append(el('th', null, 'Daktronics button'), el('th', null, 'File it plays'), el('th', null, 'Check'));
+      t.append(hr);
+      for (const btn of b.buttons) {
+        const tr = el('tr');
+        const nameCell = el('td');
+        const line = el('div', 'bname');
+        line.append(el('span', null, btn.buttonName));
+        if (btn.edited) line.append(el('span', 'edited', 'changed here'));
+        const rn = el('button', null, 'Rename…');
+        rn.addEventListener('click', () => {
+          buttonsEditing = true;
+          const inp = el('input'); inp.type = 'text'; inp.value = btn.buttonName; inp.maxLength = 64; inp.spellcheck = false;
+          inp.setAttribute('aria-label', 'Button name');
+          const ok = el('button', 'primary', 'Save');
+          const no = el('button', null, 'Cancel');
+          const go = () => buttonAct(b.boardKey, { op: 'rename', ref: btn.ref, buttonName: inp.value }, ok);
+          ok.addEventListener('click', go);
+          inp.addEventListener('keydown', e => { if (e.key === 'Enter') go(); if (e.key === 'Escape') show(); });
+          no.addEventListener('click', () => show());
+          line.replaceChildren(inp, ok, no);
+          inp.focus(); inp.select();
+        });
+        line.append(rn);
+        nameCell.append(line);
+        const fileCell = el('td');
+        if (btn.canPoint) {
+          const sel = fileSelect(pickOf(btn.job), btn.fileName, 'File ' + btn.buttonName + ' plays');
+          sel.addEventListener('change', () => { if (sel.value) buttonAct(b.boardKey, { op: 'point', ref: btn.ref, fileName: sel.value }, sel); });
+          fileCell.append(sel);
+        } else {
+          fileCell.append(el('span', 'vname', btn.fileName));
+        }
+        const chk = el('td', 'chk ' + btn.check, btn.checkWords);
+        tr.append(nameCell, fileCell, chk);
+        t.append(tr);
+      }
+      box.append(t);
+    } else {
+      box.append(el('p', 'hint', 'No buttons on this playback system’s list yet.'));
+    }
+    // + Add a button: its name as it shows in Daktronics, and its file picked from a button job's folder.
+    const add = el('button', null, '+ Add a button');
+    const addRow = el('div', 'addrow');
+    addRow.append(add, el('span', 'hint', 'The file name is picked from what’s really in the folder.'));
+    add.addEventListener('click', () => {
+      buttonsEditing = true;
+      const inp = el('input'); inp.type = 'text'; inp.maxLength = 64; inp.placeholder = 'Name as it shows in Daktronics'; inp.spellcheck = false;
+      inp.setAttribute('aria-label', 'New button name');
+      const sel = el('select');
+      sel.setAttribute('aria-label', 'File the new button plays');
+      const none = el('option', null, 'Choose the file it plays…'); none.value = ''; sel.append(none);
+      const why = [];
+      for (const p of sc.picks) {
+        if (!p.files) { why.push(p.name + ': ' + p.why); continue; }
+        const g = el('optgroup'); g.label = p.name;
+        for (const n of p.files) { const o = el('option', null, n); o.value = p.job + '/' + n; g.append(o); }
+        sel.append(g);
+      }
+      const ok = el('button', 'primary', 'Add');
+      const no = el('button', null, 'Cancel');
+      ok.addEventListener('click', () => {
+        const v = sel.value, i = v.indexOf('/');
+        if (i < 0) { sel.focus(); return; }
+        buttonAct(b.boardKey, { op: 'add', buttonName: inp.value, job: v.slice(0, i), fileName: v.slice(i + 1) }, ok);
+      });
+      no.addEventListener('click', () => show());
+      addRow.replaceChildren(inp, sel, ok, no);
+      for (const w of why) addRow.append(el('span', 'hint', w));
+      inp.focus();
+    });
+    box.append(addRow);
+    if (b.toMake.length) {
+      const tm = el('div', 'tomake');
+      tm.append(el('p', 'hint', 'Media waiting for a Daktronics button (each is on your to-do in the Scheduler, the name ready to copy):'));
+      for (const m of b.toMake) {
+        const p = el('p');
+        p.append(el('span', 'vname', m.fileName), el('span', 'hint', ' · ' + (m.jobName || '') + ' · '), el('span', 'chk ' + m.check, m.checkWords));
+        tm.append(p);
+      }
+      box.append(tm);
+    }
+    main.append(box);
+  }
+  main.append(el('p', 'note', 'Type a button’s name exactly as it shows in Daktronics. The courier always saves under the file name a button plays, so the button never needs pointing again. Changes here go to the Scheduler, which shows the same list in Library › Board (a sport’s set) and Settings › General › Playback Systems › Recurring media (the rest).'));
+}
+
+async function buttonAct(boardKey, body, control) {
+  if (busy) return;
+  busy = true;
+  control.disabled = true;
+  try {
+    const r = await call('buttons/' + boardKey, body);
+    if (r.screen) drawButtons(r.screen, { ok: r.ok, words: r.words });
+    else document.getElementById('main').prepend(el('p', 'problem', 'That change couldn’t be made, so nothing was changed.'));
+    if (r.ok) flashSaved();
+  } catch (e) { failed(); } finally { busy = false; control.disabled = false; }
+}
+
+const typed = { keyId: '', code: '' };
+async function setupAct(path, body, control) {
+  if (busy) return null;
+  let r = null;
+  busy = true;
+  control.disabled = true;
+  try {
+    r = await call(path, body);
+    if (r.screen && path.startsWith('setup/')) drawSetup(r.screen, { ok: r.ok, words: r.words });
+    else { const s = await call('setup'); drawSetup(s.screen, r.ok ? null : { ok: false, words: r.code === 'FOLDER_REFUSED' ? 'Choose a folder on this computer, not on the network.' : null }); }
+    if (r.ok) flashSaved();
+  } catch (e) { failed(); } finally { busy = false; control.disabled = false; }
+  return r;
+}
+
+async function act(path, body, button) {
+  if (busy) return;
+  busy = true;
+  button.disabled = true;
+  try {
+    const r = await call(path, body);
+    if (r.screen) drawJobs(r.screen);
+    if (r.ok) flashSaved();
+    else if (/^SETTINGS_/.test(r.code || '')) document.getElementById('main').prepend(el('p', 'problem', 'The courier’s settings need attention, so nothing was changed.'));
+    else if (r.code === 'FOLDER_REFUSED') document.getElementById('main').prepend(el('p', 'problem', 'Choose a folder on this computer, not on the network.'));
+  } catch (e) {
+    document.getElementById('main').prepend(el('p', 'problem', 'The courier didn’t answer. Open it again from the tray icon.'));
+  } finally { busy = false; button.disabled = false; }
+}
+
+async function show() {
+  const id = location.hash.slice(1) || 'jobs';
+  if (id === 'restore') {
+    try { const r = await call('restore'); drawRestore(r.screen); } catch (e) {
+      document.getElementById('main').replaceChildren(el('p', 'problem', 'The courier didn’t answer. Open it again from the tray icon.'));
+    }
+    return;
+  }
+  if (id === 'setup') {
+    try { const r = await call('setup'); drawSetup(r.screen); } catch (e) {
+      document.getElementById('main').replaceChildren(el('p', 'problem', 'The courier didn’t answer. Open it again from the tray icon.'));
+    }
+    return;
+  }
+  if (id === 'practice') {
+    document.getElementById('title').textContent = 'PiRaiders Courier · Practice run';
+    document.getElementById('main').replaceChildren(el('p', 'status', 'Looking at what the courier would copy…'));
+    try { const r = await call('practice'); drawPractice(r.screen); } catch (e) {
+      document.getElementById('main').replaceChildren(el('p', 'problem', 'The courier didn’t answer. Open it again from the tray icon.'));
+    }
+    return;
+  }
+  if (id === 'buttons') {
+    try { const r = await call('buttons'); drawButtons(r.screen); } catch (e) {
+      document.getElementById('main').replaceChildren(el('p', 'problem', 'The courier didn’t answer. Open it again from the tray icon.'));
+    }
+    return;
+  }
+  if (id === 'recent') {
+    try { const r = await call('recent'); drawRecent(r.screen); } catch (e) {
+      document.getElementById('main').replaceChildren(el('p', 'problem', 'The courier didn’t answer. Open it again from the tray icon.'));
+    }
+    return;
+  }
+  if (id !== 'jobs') {
+    document.getElementById('title').textContent = 'PiRaiders Courier · ' + (SCREENS[id] || 'Courier');
+    const box = el('div', 'later', 'This screen comes in a later update.');
+    document.getElementById('main').replaceChildren(box);
+    return;
+  }
+  try { const r = await call('jobs'); drawJobs(r.screen); } catch (e) {
+    document.getElementById('main').replaceChildren(el('p', 'problem', 'The courier didn’t answer. Open it again from the tray icon.'));
+  }
+}
+window.addEventListener('hashchange', show);
+window.addEventListener('focus', () => {
+  const id = location.hash.slice(1) || 'jobs';
+  if (!busy && (['jobs', 'restore', 'recent'].includes(id) || (id === 'buttons' && !buttonsEditing))) show();
+});
+show();
+</script>
+</body>
+</html>

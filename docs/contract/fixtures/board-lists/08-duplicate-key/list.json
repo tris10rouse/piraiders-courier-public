@@ -1,0 +1,119 @@
+{
+  "contractVersion": "piraiders-board-list/1",
+  "boardKey": "BD0001",
+  "boardName": "East gym",
+  "boardName": "West gym",
+  "schoolYear": "2026-2027",
+  "listSequence": 12,
+  "publishedAt": "2026-12-04T15:00:00-06:00",
+  "windows": [
+    {
+      "eventKey": "EV0101",
+      "start": "2026-12-04T18:00:00-06:00",
+      "end": "2026-12-04T21:30:00-06:00"
+    },
+    {
+      "eventKey": "EV0102",
+      "start": "2026-12-08T17:30:00-06:00",
+      "end": "2026-12-08T21:00:00-06:00"
+    }
+  ],
+  "files": [
+    {
+      "fileKey": "EF0012",
+      "version": 3,
+      "kind": "video",
+      "tags": [
+        "hype"
+      ],
+      "button": {
+        "buttonKey": "BB0003",
+        "buttonName": "Opening hype",
+        "fileName": "hype-opening.mp4"
+      },
+      "suggestedFileName": null,
+      "teamCode": null,
+      "drivePath": "Hype Videos/2026-2027/Opening hype.mp4",
+      "size": 734003200,
+      "md5": "452510c4b015175eb4cdb7398c3299b0",
+      "sha256": null,
+      "eventKeys": [
+        "EV0101",
+        "EV0102"
+      ],
+      "sendNow": null
+    },
+    {
+      "fileKey": "EF0015",
+      "version": 1,
+      "kind": "video",
+      "tags": [
+        "hype"
+      ],
+      "button": null,
+      "suggestedFileName": "hype-senior-night.mp4",
+      "teamCode": null,
+      "drivePath": "Hype Videos/2026-2027/Senior night.mp4",
+      "size": 512000000,
+      "md5": "dfdee782fea2574d857ac269b2f7ec72",
+      "sha256": null,
+      "eventKeys": [],
+      "sendNow": null
+    },
+    {
+      "fileKey": "EF0021",
+      "version": 2,
+      "kind": "picture",
+      "tags": [
+        "still"
+      ],
+      "button": {
+        "buttonKey": "BB0007",
+        "buttonName": "Welcome still",
+        "fileName": "welcome.png"
+      },
+      "suggestedFileName": null,
+      "teamCode": null,
+      "drivePath": "Event Files/EV0101/Welcome.png",
+      "size": 2400000,
+      "md5": "4d83ab56ccc3066e4f8e7d8b8b633bea",
+      "sha256": "af01278b94b6927e979b4068116dfe4477e65ecc2eb4214fee805420ca12ee65",
+      "eventKeys": [
+        "EV0101"
+      ],
+      "sendNow": "2026-12-04T18:40:00-06:00"
+    },
+    {
+      "fileKey": "SC0007",
+      "version": 1,
+      "kind": "logo",
+      "tags": [],
+      "button": null,
+      "suggestedFileName": null,
+      "teamCode": "ROW",
+      "drivePath": "Logos/ROW.png",
+      "size": 88000,
+      "md5": "0b5d4125fd91bba22e54e88c3ce409ed",
+      "sha256": "15938d16b45d159d5dbdece52bac8ea3a4239ca91d90f5a7e7edb8672260b775",
+      "eventKeys": [],
+      "sendNow": null
+    },
+    {
+      "fileKey": "BD0001-COLOURS",
+      "version": 5,
+      "kind": "data",
+      "tags": [
+        "colours"
+      ],
+      "button": null,
+      "suggestedFileName": "colours.json",
+      "teamCode": null,
+      "drivePath": "PiRaiders Broadcast Exchange/To Boards/BD0001/colours.json",
+      "size": 1200,
+      "md5": "6e05de789b227cdaf7e2762e47d12228",
+      "sha256": "9e1a7ec470cbd503116a1e60ff5f56a6d82643e608616963a76b04dd28033cbc",
+      "eventKeys": [],
+      "sendNow": null
+    }
+  ]
+}

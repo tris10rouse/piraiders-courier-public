@@ -1,0 +1,26 @@
+{
+  "contractVersion": "piraiders-board-list/1",
+  "boardKey": "BD0001",
+  "boardName": "East gym",
+  "schoolYear": "2027-2028",
+  "listSequence": 40,
+  "publishedAt": "2026-12-04T15:00:00-06:00",
+  "windows": [],
+  "files": [
+    {
+      "fileKey": "SC0007",
+      "version": 1,
+      "kind": "logo",
+      "tags": [],
+      "button": null,
+      "suggestedFileName": null,
+      "teamCode": "ROW",
+      "drivePath": "Logos/ROW.png",
+      "size": 88000,
+      "md5": "0b5d4125fd91bba22e54e88c3ce409ed",
+      "sha256": "15938d16b45d159d5dbdece52bac8ea3a4239ca91d90f5a7e7edb8672260b775",
+      "eventKeys": [],
+      "sendNow": null
+    }
+  ]
+}

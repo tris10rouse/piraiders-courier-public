@@ -1,0 +1,1 @@
+{ "folder": "0.1.0-build.42", "result": "UPDATE_MANIFEST_MISMATCH", "why": "buildSha256 is not the manifest's build (N7)" }

@@ -1,0 +1,6 @@
+{
+  "why": "L3: a file name ending in a dot (Windows drops it).",
+  "folder": "BD0001",
+  "prior": null,
+  "result": "SCHEMA_INVALID"
+}

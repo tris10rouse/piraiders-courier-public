@@ -1,0 +1,28 @@
+{
+  "why": "L10: two entries name button BB0003. Both refused as a several-file button; the rest applied.",
+  "folder": "BD0001",
+  "prior": {
+    "listSequence": 12,
+    "schoolYear": "2026-2027",
+    "bytes": "board-lists/01-valid/list.json"
+  },
+  "result": "applied",
+  "clearsPrevious": false,
+  "entries": {
+    "EF0012": {
+      "refused": "SEVERAL_FILES"
+    },
+    "EF0015": {
+      "savedAs": "hype-senior-night.mp4"
+    },
+    "EF0021": {
+      "refused": "SEVERAL_FILES"
+    },
+    "SC0007": {
+      "savedAs": "ROW.png"
+    },
+    "BD0001-COLOURS": {
+      "savedAs": "colours.json"
+    }
+  }
+}

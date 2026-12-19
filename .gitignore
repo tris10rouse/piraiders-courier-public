@@ -1,0 +1,14 @@
+node_modules/
+!vendor/node_modules/
+!vendor/node_modules/**/dist/
+/dist/
+/private/
+/data/
+.env*
+*.log
+*.pem
+*.key
+*.p12
+*.pfx
+*.zip
+/src/demo-real.js

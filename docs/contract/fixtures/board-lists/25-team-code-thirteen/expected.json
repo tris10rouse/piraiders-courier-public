@@ -1,0 +1,10 @@
+{
+  "why": "Draft 0.2 (S2): 13 characters is more than a Shorthand holds.",
+  "folder": "BD0001",
+  "prior": {
+    "listSequence": 12,
+    "schoolYear": "2026-2027",
+    "bytes": "board-lists/01-valid/list.json"
+  },
+  "result": "SCHEMA_INVALID"
+}

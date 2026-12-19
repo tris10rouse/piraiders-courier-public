@@ -1,0 +1,33 @@
+{
+  "scheduler": "example/piraiders-scheduler",
+  "commit": "06e1ce5625b596a7c79ce790756aa9a73768a4c3",
+  "made": "node tools/scheduler_lists.js write <scheduler checkout>",
+  "note": "Board lists written by the Scheduler's Core.courierBoardList from its made-up test data. nowMs: the Scheduler's clock when it wrote the list, and the courier's when its test reads it.",
+  "lists": {
+    "01-this-week": {
+      "why": "this week's windows, a still and a hype video on buttons, a new button's video, logos, the colours file",
+      "nowMs": 1791558000000,
+      "sha256": "1edbb3d188ed0af1beeb6970d6a1a67c644b8ac437b47fb26ad952c9b080b516"
+    },
+    "02-game-night-file-held": {
+      "why": "during tonight's game: the game-night still is held until the game ends",
+      "nowMs": 1791594000000,
+      "sha256": "4e62db4f128374872c147a2a10b383a41ec45101331e989b1eac1761b215bcc0"
+    },
+    "03-send-now": {
+      "why": "during tonight's game with Send now pressed for the game-night still",
+      "nowMs": 1791594000000,
+      "sha256": "e1c1f1c5c95fc325587b9ddb6ee65c7caf982c7011d4912df796d129daa784bf"
+    },
+    "04-after-the-game": {
+      "why": "after tonight's game: the next game's still takes the button",
+      "nowMs": 1791604800000,
+      "sha256": "18efde240f7618c4c0fca78c57556c30ce3864f85f1565000b83e7c64fbfcf00"
+    },
+    "05-board-turned-off": {
+      "why": "the board turned off: an empty list",
+      "nowMs": 1791558000000,
+      "sha256": "d201b00a82d69e25acd4a36b4333c84031ae2d3fe82fcaa606c8f916ae8feb47"
+    }
+  }
+}

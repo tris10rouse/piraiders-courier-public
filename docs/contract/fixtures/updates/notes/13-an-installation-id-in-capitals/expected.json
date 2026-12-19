@@ -1,0 +1,1 @@
+{ "folder": "0.1.0-build.42", "result": "UPDATE_SCHEMA_INVALID", "why": "installationId is a lowercase UUID v4 (N3)" }

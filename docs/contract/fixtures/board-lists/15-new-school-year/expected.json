@@ -1,0 +1,16 @@
+{
+  "why": "Decision H: a higher list with the next school year is the rollover; Previous folders cleared.",
+  "folder": "BD0001",
+  "prior": {
+    "listSequence": 12,
+    "schoolYear": "2026-2027",
+    "bytes": "board-lists/01-valid/list.json"
+  },
+  "result": "applied",
+  "clearsPrevious": true,
+  "entries": {
+    "SC0007": {
+      "savedAs": "ROW.png"
+    }
+  }
+}

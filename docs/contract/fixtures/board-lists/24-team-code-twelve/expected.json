@@ -1,0 +1,28 @@
+{
+  "why": "Draft 0.2 (S2): a Shorthand of 12 characters, the most the Scheduler keeps. Applied.",
+  "folder": "BD0001",
+  "prior": {
+    "listSequence": 12,
+    "schoolYear": "2026-2027",
+    "bytes": "board-lists/01-valid/list.json"
+  },
+  "result": "applied",
+  "clearsPrevious": false,
+  "entries": {
+    "EF0012": {
+      "savedAs": "hype-opening.mp4"
+    },
+    "EF0015": {
+      "savedAs": "hype-senior-night.mp4"
+    },
+    "EF0021": {
+      "savedAs": "welcome.png"
+    },
+    "SC0007": {
+      "savedAs": "ABCDEFGHIJKL.png"
+    },
+    "BD0001-COLOURS": {
+      "savedAs": "colours.json"
+    }
+  }
+}

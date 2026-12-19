@@ -1,0 +1,1 @@
+{ "folder": "0.1.0-build.42", "result": "UPDATE_NOT_AUTHORIZED", "why": "keyId is not the key the machine holds now, even with a mac that checks under it (N6)" }

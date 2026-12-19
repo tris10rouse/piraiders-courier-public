@@ -1,0 +1,104 @@
+{
+  "engine": "tris10rouse/PiRaiders-Broadcast-Engine",
+  "note": "Filled by row C-002. Each entry: from (path in the Engine), commit (40 hex), originalSha256, sha256 (of our copy), changed (why, if adapted; null when copied as is), pending (what a later row will change).",
+  "files": {
+    "exchange-fingerprints.cjs": {
+      "from": "scripts/lib/exchange-fingerprints.cjs",
+      "commit": "f97143077789649df96417c1b2f73951145c956b",
+      "originalSha256": "90b19a04b9f37d9d87e612b604d78fb8c3962e80966b118a0dbcc2d8b4d73fad",
+      "sha256": "90b19a04b9f37d9d87e612b604d78fb8c3962e80966b118a0dbcc2d8b4d73fad",
+      "changed": null
+    },
+    "exchange-json.cjs": {
+      "from": "scripts/lib/exchange-json.cjs",
+      "commit": "f97143077789649df96417c1b2f73951145c956b",
+      "originalSha256": "ad537fba67170ddd9eea6ac1633c22f513a08b0a863aac7441cf274fb4fb68a4",
+      "sha256": "ad537fba67170ddd9eea6ac1633c22f513a08b0a863aac7441cf274fb4fb68a4",
+      "changed": null
+    },
+    "exchange-report-writer.cjs": {
+      "from": "scripts/lib/exchange-report-writer.cjs",
+      "commit": "5a9404056ddb8e6cea84a2ab7c5ecfa5ce5a1a9c",
+      "originalSha256": "f4f85fecc74d9a2889873827490c45c2056b13fd48cd4e3379ee99dbb42ae6ec",
+      "sha256": "6277afcd512d98fbe5e80d71b6e29a3c633c44e9f6107e29852825c0e14c445b",
+      "changed": "C-007, for piraiders-engine-report/2 (docs/contract/report-2.md 1.0; AGREEMENT.md E-a, E-b, E-f). The paired key is kept by the caller's keyStore (trusted, required; the courier's is DPAPI, src/machine/keystore.js), so pairing.json is gone. feedId and epoch may both be null (a courier installation). New: delivered, deliveryFailed (closed codes; willRetry and a null job follow the code), noSpace and noSpaceCleared, buttonMap, courierHeartbeat (at start, on a change of anything but folderFreeBytes, every 15 minutes, again on pairing), boardListReceived. memory.json keeps the courier module's memory keyed by module across restarts: D3's once-per-outcome per (board, file), no_space's neededBytes per job, and E-f's flag (nothing version 2 but courier_heartbeat before a first board list: REPORT_NO_BOARD_LIST). Version 1 methods unchanged. Review of #24: a courier heartbeat counts as sent only once its file is written (a failed write is tried again at the next state check, not only by the 15-minute timer), and the same state already being written shares that write. Re-pinned by C-025, for piraiders-engine-report/3 (report-3.md B3): buttonCheck() writes a board's check when it differs from the last written for that board or that one is RESEND_MS (23 hours) old, so a 10-minute pass resends within 24 hours; memory.json keeps the last check and its time per board (E-b), so the 23 hours count across a restart; nothing before the first board list (REPORT_NO_BOARD_LIST); a failed write is not remembered. Re-pinned by C-027, for B3's \"at start\": the first button check for each board after the writer is made is written even when unchanged (once per board per process; a failed write doesn't count; still nothing before the first board list), then the change and 23-hour rules as before. The Engine's own writer gets the same fix in its Q-073. Re-pinned by C-033 against the Engine at 5a94040 (Q-060, Q-070, Q-071, Q-073): taken, Q-071 as the Engine wrote it (settleFailedCopy: a copy into the leaf that fails midway removes a shorter start of its own bytes under the report name, a whole one counts as written, one it cannot remove answers leftover REPORT_CUT_OFF_LEFT beside the unchanged code). Not taken: Q-060 (reported.json for the Engine's feed hooks, which the courier does not copy); Q-070 and Q-073, the Engine's own version 2 and 3 writer, because it keeps the paired key in pairing.json as plain hex where the courier's is DPAPI (hard rule 3's spirit, decision on C-007), and it needs a feedId and epoch where a courier installation has none. Same reports either way: both write the frozen 1.0 and 1.1 schemas, byte-identical; D3 is kept per (board, file) here and per (board, file, version, job) there, so after delivering one file for two jobs in turn the courier may send a repeat the Engine would not, which D3 says the Scheduler never counts."
+    },
+    "exchange-report.cjs": {
+      "from": "scripts/lib/exchange-report.cjs",
+      "commit": "5a9404056ddb8e6cea84a2ab7c5ecfa5ce5a1a9c",
+      "originalSha256": "1038856dcc86452643941e75e092e281543dc20e126a1d47d7f9e4b251b9577f",
+      "sha256": "67e35c0b33e4005113353b598c91123bbcaa0dc334e50307b529002ec4e383f4",
+      "changed": "C-007, for piraiders-engine-report/2 (docs/contract/report-2.md 1.0; AGREEMENT.md E-a, E2, E4). buildReport also builds the five version 2 kinds (delivered, delivery_failed, no_space, button_map, courier_heartbeat): each part must hold exactly its fields (an unknown one is refused, not dropped), D6's one board and one job each is checked, the message is checked against report-2.schema.json with board-list.schema.json (loaded from src/core/contract/, where the courier ships them), up to 131,072 bytes; feedId/epoch null allowed by that schema. Added deliveryFailure() (report 2's closed failure table; any other code is INTERNAL_ERROR). Version 1 unchanged. Re-pinned by C-025, for piraiders-engine-report/3 (docs/contract/report-3.md, contract 1.1, his decision J): buildReport also builds button_check as version 3 (version 2's envelope, report-3.schema.json loaded from src/core/contract/, the missing keys sorted, B1 checked, an unknown field refused, up to 16,384 bytes); buttonCheckPart() exported for the writer. Versions 1 and 2 unchanged. Re-pinned by C-033 against the Engine at 5a94040, our copy unchanged: the Engine's version 2 and 3 builder (Q-069, Q-073) builds the same kinds against the same schema bytes (its report-schemas/ copies equal src/core/contract/, checked by SHA-256), so the reports are the same; ours stays stricter (a part's field must be a plain enumerable value, a list a plain array) and keeps JOBS_2, which the writer uses. Q-060's bounded wait clock, startedAt, timedOut and retry serve the Engine's feed hooks; the courier never calls createWaitClock. Its schema provenance files (provenance-2.json, provenance-3.json) are not taken: the courier's schemas are the contract's own files, checked by tests/contract.test.js and tests/reports.test.js."
+    },
+    "exchange-safe-read.cjs": {
+      "from": "scripts/lib/exchange-safe-read.cjs",
+      "commit": "69647bc64302a28ccded85c751542813114af0a0",
+      "originalSha256": "b41c1ac4a1799c4e3f0b77c8f5fb0aaf4a8e5cd83ff0f0eb169724cf15e3010d",
+      "sha256": "5731936a403786f42e71570d02cdec9bedf9be1cd1e3b63724e649b1df553aa2",
+      "changed": "Only the safe read is kept (no links, inside the root, a regular file under a limit, given up with INPUT_CHANGED if the file or root changed while read), as safeReadFile and safeReadJSON. Left out: feed/catalog/selection capture and the catalog receipt gate (the courier reads board lists, not Engine selections). Re-pinned by C-015: the capture timer is back as the Engine had it (timeoutMs, default 5000, 10 to 30000; a deadline fence at every step and a timer racing the read, CAPTURE_TIMEOUT), so a read stuck on a Drive for desktop placeholder no longer waits forever; a caller-supplied active() now runs inside that fence, not in place of it. Re-pinned by C-033: the Engine took this copy back as its own scripts/lib/exchange-safe-read.cjs (Q-074, the read its courier module and machine-file setup use), the same code under a different header comment, so the pin follows that file now instead of exchange-metadata-reader.cjs. The metadata reader's only change since f971430 (Q-081: a selection of a set-aside event is missing) is in the selection logic this copy leaves out."
+    },
+    "exchange-schema-gate.cjs": {
+      "from": "scripts/lib/exchange-schema-gate.cjs",
+      "commit": "f97143077789649df96417c1b2f73951145c956b",
+      "originalSha256": "78967e108697cc4f7e19e1161550fdf058960a3aa9c5d25272146dba0b5cfda0",
+      "sha256": "78967e108697cc4f7e19e1161550fdf058960a3aa9c5d25272146dba0b5cfda0",
+      "changed": null
+    },
+    "exchange-schema-rewrite.cjs": {
+      "from": "scripts/lib/exchange-schema-rewrite.cjs",
+      "commit": "f97143077789649df96417c1b2f73951145c956b",
+      "originalSha256": "93476942190526c3dcb5d2d6537996a960f87592c5ad154aca3e17c775aa7c36",
+      "sha256": "93476942190526c3dcb5d2d6537996a960f87592c5ad154aca3e17c775aa7c36",
+      "changed": null
+    },
+    "exchange-schemas/catalog.schema.json": {
+      "from": "scripts/lib/exchange-schemas/catalog.schema.json",
+      "commit": "f97143077789649df96417c1b2f73951145c956b",
+      "originalSha256": "8ad0b48f3f505c9a7e733c15d74c3880080b537fea42429674e95ab5dbe74ec1",
+      "sha256": "8ad0b48f3f505c9a7e733c15d74c3880080b537fea42429674e95ab5dbe74ec1",
+      "changed": null
+    },
+    "exchange-schemas/current.schema.json": {
+      "from": "scripts/lib/exchange-schemas/current.schema.json",
+      "commit": "f97143077789649df96417c1b2f73951145c956b",
+      "originalSha256": "30db5dcea9d6cda7b1ec2bb27d0135788f1c86863ca5f344d95e6a2d9aefcb2b",
+      "sha256": "30db5dcea9d6cda7b1ec2bb27d0135788f1c86863ca5f344d95e6a2d9aefcb2b",
+      "changed": null
+    },
+    "exchange-schemas/feed.schema.json": {
+      "from": "scripts/lib/exchange-schemas/feed.schema.json",
+      "commit": "f97143077789649df96417c1b2f73951145c956b",
+      "originalSha256": "ec17c0a68850e300143877cb88845e600712e2732c04ac8825178e3e6583c88a",
+      "sha256": "ec17c0a68850e300143877cb88845e600712e2732c04ac8825178e3e6583c88a",
+      "changed": null
+    },
+    "exchange-schemas/provenance.json": {
+      "from": "scripts/lib/exchange-schemas/provenance.json",
+      "commit": "f97143077789649df96417c1b2f73951145c956b",
+      "originalSha256": "e40d2e86c83b714c1def33c429a9e74cb86972ee12abc922f01930768e61be58",
+      "sha256": "e40d2e86c83b714c1def33c429a9e74cb86972ee12abc922f01930768e61be58",
+      "changed": null
+    },
+    "exchange-schemas/selection.schema.json": {
+      "from": "scripts/lib/exchange-schemas/selection.schema.json",
+      "commit": "f97143077789649df96417c1b2f73951145c956b",
+      "originalSha256": "a77dc4723c9d32994fa21c2f2b3cd8e0ea632aea6c832eb02fa90a5420153a50",
+      "sha256": "a77dc4723c9d32994fa21c2f2b3cd8e0ea632aea6c832eb02fa90a5420153a50",
+      "changed": null
+    },
+    "report-schemas/provenance.json": {
+      "from": "scripts/lib/report-schemas/provenance.json",
+      "commit": "f97143077789649df96417c1b2f73951145c956b",
+      "originalSha256": "0e97e50c3067124f16124b32527b8604ca86008ba1c70327d701d894cf40d59c",
+      "sha256": "0e97e50c3067124f16124b32527b8604ca86008ba1c70327d701d894cf40d59c",
+      "changed": null
+    },
+    "report-schemas/report.schema.json": {
+      "from": "scripts/lib/report-schemas/report.schema.json",
+      "commit": "f97143077789649df96417c1b2f73951145c956b",
+      "originalSha256": "b028199a642c59891037df1634fcf4fcac0359c0a83032a3ec6e05e447c032dd",
+      "sha256": "b028199a642c59891037df1634fcf4fcac0359c0a83032a3ec6e05e447c032dd",
+      "changed": null
+    }
+  }
+}

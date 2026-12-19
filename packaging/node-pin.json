@@ -1,0 +1,8 @@
+{
+  "why": "The Node the Windows package carries (row C-010): packaging/build.js refuses any other version, platform, arch or bytes. .github/workflows/check.yml installs exactly this version; tests/package.test.js keeps the two equal.",
+  "version": "v22.23.5",
+  "platform": "win32",
+  "arch": "x64",
+  "sha256": "247e9693d316da9857e44990e5e11709f596f18112251b8026ec6eed80bdf38a",
+  "sha256Source": "https://nodejs.org/dist/v22.23.5/SHASUMS256.txt (line win-x64/node.exe), read Dec 2, 2026"
+}

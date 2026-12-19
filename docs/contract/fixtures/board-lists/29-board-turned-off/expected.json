@@ -1,0 +1,12 @@
+{
+  "why": "Draft 0.3 (S-h): a board turned off (Active unticked) gets a last list with no windows and no files. Applied: nothing to copy.",
+  "folder": "BD0001",
+  "prior": {
+    "listSequence": 12,
+    "schoolYear": "2026-2027",
+    "bytes": "board-lists/01-valid/list.json"
+  },
+  "result": "applied",
+  "clearsPrevious": false,
+  "entries": {}
+}

@@ -1,0 +1,13 @@
+{
+  "format": "piraiders-courier-release",
+  "formatVersion": 1,
+  "version": "0.1.0-build.42",
+  "commit": "8bf175b294b1cd46c6edafc2498dfa1cda7bbce6",
+  "build": {
+    "name": "piraiders-courier-0.1.0-build.42-win-x64.zip",
+    "bytes": 92000000,
+    "sha256": "83061fd15a1fe98e0b82e9d1403e091720802d5e88cacb30e5690f907d9324cd"
+  },
+  "partBytesMax": 40000000,
+  "parts": []
+}

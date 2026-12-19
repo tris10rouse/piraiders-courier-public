@@ -1,0 +1,44 @@
+{
+  "note": "Made up. The Scheduler side of each report case: the installations, what each serves, the pairing key and what was published.",
+  "keys": {
+    "current": "k2",
+    "secretHex": "7322976e742eca1cf40900b2a68fdf543e09fb568c83e23d65b2c72c6938555c",
+    "retired": [
+      {
+        "keyId": "k1",
+        "secretHex": "ea12ee2a7dfb813c11b327c9d61bb14f93ff4bd09c0d885f6d5f8c0ffdeb813c"
+      }
+    ]
+  },
+  "installations": {
+    "6a1f0b2c-7d3e-4f5a-9b6c-1d2e3f4a5b6c": {
+      "kind": "courier",
+      "boards": [
+        "BD0001"
+      ]
+    },
+    "2b3c4d5e-6f70-4182-a3b4-c5d6e7f8a9b0": {
+      "kind": "engine",
+      "boards": [
+        "BD0002"
+      ],
+      "feedId": "7c8d9e0f-1a2b-4c3d-8e4f-5a6b7c8d9e0f",
+      "epoch": 1
+    }
+  },
+  "published": {
+    "BD0001": {
+      "12": "board-lists/01-valid/list.json"
+    },
+    "BD0002": {
+      "4": [
+        {
+          "fileKey": "SC0007",
+          "version": 1,
+          "size": 88000,
+          "md5": "0b5d4125fd91bba22e54e88c3ce409ed"
+        }
+      ]
+    }
+  }
+}

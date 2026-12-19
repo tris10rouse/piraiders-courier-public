@@ -1,0 +1,6 @@
+{
+  "why": "L3, L9: a drivePath with '..' segments.",
+  "folder": "BD0001",
+  "prior": null,
+  "result": "SCHEMA_INVALID"
+}

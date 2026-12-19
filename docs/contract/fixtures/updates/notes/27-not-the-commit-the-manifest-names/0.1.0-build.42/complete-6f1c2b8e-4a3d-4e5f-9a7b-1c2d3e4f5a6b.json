@@ -1,0 +1,19 @@
+{
+  "format": "piraiders-courier-update",
+  "formatVersion": 1,
+  "installationId": "6f1c2b8e-4a3d-4e5f-9a7b-1c2d3e4f5a6b",
+  "version": "0.1.0-build.42",
+  "commit": "994f2107399f783ea808d307ea71fd81a32b8237",
+  "kind": "full",
+  "buildSha256": "83061fd15a1fe98e0b82e9d1403e091720802d5e88cacb30e5690f907d9324cd",
+  "manifestSha256": "1bddc6bbb2e4c1431b0ce4b91a84f57542c2d9e683501b5b7f31909ebda45d3f",
+  "appliesTo": null,
+  "mode": "fast",
+  "now": false,
+  "completedAt": "2026-12-04T14:05:00Z",
+  "auth": {
+    "alg": "HMAC-SHA256",
+    "keyId": "k3",
+    "mac": "9c090618666c91677defb00da89f15e98459192d3f1b9b4c6fb0ab620ef9d738"
+  }
+}

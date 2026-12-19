@@ -1,0 +1,54 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.piraiders.invalid/courier/release-manifest.schema.json",
+  "x-contract": "piraiders-courier-release/1",
+  "title": "release-manifest.json of a courier release, format 1 (agreed Dec 4, 2026; a change is formatVersion 2). docs/contract/updates.md. The Engine's RELEASE_PARTS.md format 1 shape with its own format name. At most 65,536 bytes. Rules beyond the schema: M1 (strict JSON), M3 (parts add up to the build, none over partBytesMax), M4 (the build's, the parts' and the pack's names unique ignoring case), M5 (a pack never applies to its own version).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["format", "formatVersion", "version", "commit", "build", "partBytesMax", "parts"],
+  "properties": {
+    "format": { "const": "piraiders-courier-release" },
+    "formatVersion": { "const": 1 },
+    "version": { "$ref": "#/$defs/version" },
+    "commit": { "type": "string", "pattern": "^[0-9a-f]{40}$" },
+    "build": { "$ref": "#/$defs/file" },
+    "partBytesMax": { "type": "integer", "minimum": 1, "maximum": 40000000 },
+    "parts": { "type": "array", "minItems": 1, "maxItems": 99, "items": { "$ref": "#/$defs/file" } },
+    "pack": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "bytes", "sha256", "appliesTo", "appliesToBuildSha256"],
+      "properties": {
+        "name": { "$ref": "#/$defs/name" },
+        "bytes": { "type": "integer", "minimum": 1, "maximum": 40000000 },
+        "sha256": { "$ref": "#/$defs/sha256" },
+        "appliesTo": { "$ref": "#/$defs/version" },
+        "appliesToBuildSha256": { "$ref": "#/$defs/sha256" }
+      }
+    }
+  },
+  "$defs": {
+    "version": {
+      "description": "Always X.Y.Z-build.N: X, Y and Z 0 to 999999 and N 1 to 999999999, no leading zeros; at most 36 characters, so it is always a valid engineVersion in a report (report-2.md). Ordered by X, Y, Z, then N, as numbers (I5). Published as <package.json version>-build.<first-parent commit count on main> (U1).",
+      "type": "string",
+      "maxLength": 36,
+      "pattern": "^(?:0|[1-9][0-9]{0,5})\\.(?:0|[1-9][0-9]{0,5})\\.(?:0|[1-9][0-9]{0,5})-build\\.[1-9][0-9]{0,8}$"
+    },
+    "name": {
+      "description": "1 to 128 letters, digits, . _ -, starting with a letter or digit, not ending in a dot; not a Windows device name with or without an extension, not release-manifest.json, not starting complete- (a note's name), in any letter case.",
+      "type": "string",
+      "pattern": "^(?![Cc][Oo][Nn](?:\\.|$)|[Pp][Rr][Nn](?:\\.|$)|[Aa][Uu][Xx](?:\\.|$)|[Nn][Uu][Ll](?:\\.|$)|[Cc][Oo][Mm][0-9](?:\\.|$)|[Ll][Pp][Tt][0-9](?:\\.|$)|[Rr][Ee][Ll][Ee][Aa][Ss][Ee]-[Mm][Aa][Nn][Ii][Ff][Ee][Ss][Tt]\\.[Jj][Ss][Oo][Nn]$|[Cc][Oo][Mm][Pp][Ll][Ee][Tt][Ee]-)[A-Za-z0-9](?:[A-Za-z0-9._-]{0,126}[A-Za-z0-9_-])?$"
+    },
+    "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+    "file": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "bytes", "sha256"],
+      "properties": {
+        "name": { "$ref": "#/$defs/name" },
+        "bytes": { "type": "integer", "minimum": 1, "maximum": 9007199254740991 },
+        "sha256": { "$ref": "#/$defs/sha256" }
+      }
+    }
+  }
+}

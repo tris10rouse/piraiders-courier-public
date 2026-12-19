@@ -1,0 +1,7 @@
+{
+  "why": "A courier's button check for its board: 2 buttons, 1 whose file is missing (BB0003). A 1.0 reader does not know version 3 and sets it aside.",
+  "leaf": "6a1f0b2c-7d3e-4f5a-9b6c-1d2e3f4a5b6c",
+  "file": "r1-s0000000101.json",
+  "result": "applied",
+  "result1_0": "UNKNOWN_VERSION"
+}

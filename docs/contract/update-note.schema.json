@@ -1,0 +1,53 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.piraiders.invalid/courier/update-note.schema.json",
+  "x-contract": "piraiders-courier-update/1",
+  "title": "Courier updates/<version>/complete-<installationId>.json, the update note, format 1 (agreed Dec 4, 2026; a change is formatVersion 2). docs/contract/updates.md. The Engine note's members with its own format name, signed with that courier machine's pairing key as its reports are (mode B). At most 4,096 bytes. Rules beyond the schema: N1 and N4-N8.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["format", "formatVersion", "installationId", "version", "commit", "kind", "buildSha256", "manifestSha256", "appliesTo", "now", "completedAt", "auth"],
+  "properties": {
+    "format": { "const": "piraiders-courier-update" },
+    "formatVersion": { "const": 1 },
+    "installationId": { "type": "string", "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$" },
+    "version": { "$ref": "#/$defs/version" },
+    "commit": { "type": "string", "pattern": "^[0-9a-f]{40}$" },
+    "kind": { "enum": ["full", "pack"] },
+    "buildSha256": { "$ref": "#/$defs/sha256" },
+    "manifestSha256": { "$ref": "#/$defs/sha256" },
+    "appliesTo": { "anyOf": [{ "type": "null" }, { "$ref": "#/$defs/version" }] },
+    "mode": {
+      "description": "fast means Fast (testing); any other text means Safe (game season), and so does no mode at all (N3).",
+      "type": "string", "minLength": 1, "maxLength": 16
+    },
+    "now": { "type": "boolean" },
+    "completedAt": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,3})?(Z|[+-][0-9]{2}:[0-9]{2})$"
+    },
+    "auth": {
+      "description": "Mode B, as a report's. mac = lowercase hex HMAC-SHA256(the machine's 32-byte secret, UTF-8 of JCS(the note without auth)).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["alg", "keyId", "mac"],
+      "properties": {
+        "alg": { "const": "HMAC-SHA256" },
+        "keyId": { "type": "string", "pattern": "^k[0-9]{1,4}$" },
+        "mac": { "$ref": "#/$defs/sha256" }
+      }
+    }
+  },
+  "if": { "properties": { "kind": { "const": "full" } } },
+  "then": { "properties": { "appliesTo": { "type": "null" } } },
+  "else": { "properties": { "appliesTo": { "$ref": "#/$defs/version" } } },
+  "$defs": {
+    "version": {
+      "description": "As release-manifest.schema.json's version.",
+      "type": "string",
+      "maxLength": 36,
+      "pattern": "^(?:0|[1-9][0-9]{0,5})\\.(?:0|[1-9][0-9]{0,5})\\.(?:0|[1-9][0-9]{0,5})-build\\.[1-9][0-9]{0,8}$"
+    },
+    "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" }
+  }
+}

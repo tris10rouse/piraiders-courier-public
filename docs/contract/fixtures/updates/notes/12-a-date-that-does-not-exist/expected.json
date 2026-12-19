@@ -1,0 +1,1 @@
+{ "folder": "0.1.0-build.42", "result": "UPDATE_SCHEMA_INVALID", "why": "completedAt is a real date-time (N3)" }

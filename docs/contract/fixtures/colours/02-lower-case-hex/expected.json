@@ -1,0 +1,4 @@
+{
+  "why": "Colours are #RRGGBB in capitals, as the Scheduler's colourHex writes them.",
+  "valid": false
+}

@@ -1,0 +1,7 @@
+{
+  "why": "The same check as case 01, resent a day later with nothing changed (B3's daily resend): a new message, read again.",
+  "leaf": "6a1f0b2c-7d3e-4f5a-9b6c-1d2e3f4a5b6c",
+  "file": "r1-s0000000118.json",
+  "result": "applied",
+  "result1_0": "UNKNOWN_VERSION"
+}

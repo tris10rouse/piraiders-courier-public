@@ -1,0 +1,11 @@
+{
+  "installationId": "6f1c2b8e-4a3d-4e5f-9a7b-1c2d3e4f5a6b",
+  "keyId": "k3",
+  "secretHex": "b18d899f9fe73ed37e482313baa613e89f59d659f3a25fe7df321e85a9837ea4",
+  "retired": [
+    {
+      "keyId": "k2",
+      "secretHex": "e6503b3c227f17ddb9face86b184d8e5166715cd31c321562abe7de1006d39ee"
+    }
+  ]
+}

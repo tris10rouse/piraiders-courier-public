@@ -1,0 +1,24 @@
+{
+  "why": "A board's whole list: a hype video on its button, a new hype video with a suggested name, a still with Send now, a logo, the colours file. Applied.",
+  "folder": "BD0001",
+  "prior": null,
+  "result": "applied",
+  "clearsPrevious": false,
+  "entries": {
+    "EF0012": {
+      "savedAs": "hype-opening.mp4"
+    },
+    "EF0015": {
+      "savedAs": "hype-senior-night.mp4"
+    },
+    "EF0021": {
+      "savedAs": "welcome.png"
+    },
+    "SC0007": {
+      "savedAs": "ROW.png"
+    },
+    "BD0001-COLOURS": {
+      "savedAs": "colours.json"
+    }
+  }
+}

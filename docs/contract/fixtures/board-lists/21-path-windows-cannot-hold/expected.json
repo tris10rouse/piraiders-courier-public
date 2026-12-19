@@ -1,0 +1,10 @@
+{
+  "why": "Draft 0.2 (S5): Drive allows a colon and a question mark in a name, but Windows can't hold them, so Drive for desktop would show another name. The Scheduler never publishes such a path; a list that has one is refused whole.",
+  "folder": "BD0001",
+  "prior": {
+    "listSequence": 12,
+    "schoolYear": "2026-2027",
+    "bytes": "board-lists/01-valid/list.json"
+  },
+  "result": "SCHEMA_INVALID"
+}

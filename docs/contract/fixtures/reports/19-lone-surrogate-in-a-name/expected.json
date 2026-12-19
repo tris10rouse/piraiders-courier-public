@@ -1,0 +1,6 @@
+{
+  "why": "Draft 0.2 (R1): a name holding half of a surrogate pair (escaped) can't be canonicalized (RFC 8785): refused as the board list's L1 refuses it.",
+  "leaf": "6a1f0b2c-7d3e-4f5a-9b6c-1d2e3f4a5b6c",
+  "file": "r1-s0000000019.json",
+  "result": "UNREADABLE"
+}

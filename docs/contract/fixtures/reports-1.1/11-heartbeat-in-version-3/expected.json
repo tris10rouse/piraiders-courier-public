@@ -1,0 +1,7 @@
+{
+  "why": "A courier heartbeat written as version 3: version 3 holds only button_check, the heartbeat stays version 2.",
+  "leaf": "6a1f0b2c-7d3e-4f5a-9b6c-1d2e3f4a5b6c",
+  "file": "r1-s0000000111.json",
+  "result": "SCHEMA_INVALID",
+  "result1_0": "UNKNOWN_VERSION"
+}

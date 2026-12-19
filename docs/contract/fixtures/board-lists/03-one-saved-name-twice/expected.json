@@ -1,0 +1,31 @@
+{
+  "why": "L10: two stills would both be saved as welcome.png (Windows ignores case). Both refused; the rest applied.",
+  "folder": "BD0001",
+  "prior": {
+    "listSequence": 12,
+    "schoolYear": "2026-2027",
+    "bytes": "board-lists/01-valid/list.json"
+  },
+  "result": "applied",
+  "clearsPrevious": false,
+  "entries": {
+    "EF0012": {
+      "savedAs": "hype-opening.mp4"
+    },
+    "EF0015": {
+      "savedAs": "hype-senior-night.mp4"
+    },
+    "EF0021": {
+      "refused": "SEVERAL_FILES"
+    },
+    "SC0007": {
+      "savedAs": "ROW.png"
+    },
+    "BD0001-COLOURS": {
+      "savedAs": "colours.json"
+    },
+    "EF0030": {
+      "refused": "SEVERAL_FILES"
+    }
+  }
+}

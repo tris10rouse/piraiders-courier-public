@@ -1,0 +1,40 @@
+name: check
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: check-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+jobs:
+  check:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22.23.5
+      - run: npm run check
+      - name: Rehearse packaging and verify the release manifest
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $version = (node -p "require('./package.json').version") + "-build.$env:GITHUB_RUN_NUMBER"
+          $zip = "dist/piraiders-courier-$version-win-x64.zip"
+          node packaging/build.js --out dist --version $version
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          Compress-Archive -Path "dist/PiRaiders Courier" -DestinationPath $zip
+          node tools/release.js parts --build $zip --out dist/release --version $version --commit $env:GITHUB_SHA
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          $manifest = Get-Content dist/release/release-manifest.json -Raw | ConvertFrom-Json
+          if ($manifest.build.sha256 -ne (Get-FileHash $zip -Algorithm SHA256).Hash) { throw "Package digest mismatch" }

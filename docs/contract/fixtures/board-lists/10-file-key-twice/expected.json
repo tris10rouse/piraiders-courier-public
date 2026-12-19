@@ -1,0 +1,6 @@
+{
+  "why": "L7: EF0012 twice; the whole list refused.",
+  "folder": "BD0001",
+  "prior": null,
+  "result": "DUPLICATE_FILE_KEY"
+}

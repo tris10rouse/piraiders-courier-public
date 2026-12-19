@@ -1,0 +1,5 @@
+# Contract fixtures are compared byte for byte (signed reports, "same bytes" rules): never convert line endings.
+docs/contract/fixtures/** -text
+# Engine copies and vendored packages are pinned by SHA-256 (tools/pin_check.js): never convert line endings.
+vendor/** -text
+packaging/*.cmd text eol=crlf

@@ -1,0 +1,141 @@
+{
+  "contractVersion": "piraiders-board-list/1",
+  "boardKey": "BD0001",
+  "boardName": "Stadium board",
+  "schoolYear": "2026-2027",
+  "listSequence": 3,
+  "publishedAt": "2026-10-09T20:00:00-05:00",
+  "windows": [
+    {
+      "eventKey": "EV9701",
+      "start": "2026-10-09T19:00:00-05:00",
+      "end": "2026-10-09T22:00:00-05:00"
+    },
+    {
+      "eventKey": "EV9702",
+      "start": "2026-10-14T18:30:00-05:00",
+      "end": "2026-10-14T23:59:59-05:00"
+    }
+  ],
+  "files": [
+    {
+      "fileKey": "EF9801",
+      "version": 1,
+      "kind": "picture",
+      "tags": [
+        "still"
+      ],
+      "button": {
+        "buttonKey": "BB0010",
+        "buttonName": "Welcome still",
+        "fileName": "welcome.png"
+      },
+      "suggestedFileName": null,
+      "teamCode": null,
+      "drivePath": "Event Files/EV9701/Welcome night 1.png",
+      "size": 2400000,
+      "md5": "0b6ee243344e6a09fd61e0c7e1b19143",
+      "sha256": null,
+      "eventKeys": [
+        "EV9701"
+      ],
+      "sendNow": "2026-10-09T20:00:00-05:00"
+    },
+    {
+      "fileKey": "EF9805",
+      "version": 1,
+      "kind": "video",
+      "tags": [],
+      "button": null,
+      "suggestedFileName": "Band intro walk-on.mov",
+      "teamCode": null,
+      "drivePath": "Event Files/EV9701/Band intro.mov",
+      "size": 90000000,
+      "md5": "b8c5c07998b924fbf6af5cfd1695aa65",
+      "sha256": null,
+      "eventKeys": [
+        "EV9701"
+      ],
+      "sendNow": null
+    },
+    {
+      "fileKey": "BB0011",
+      "version": 1,
+      "kind": "video",
+      "tags": [
+        "hype"
+      ],
+      "button": {
+        "buttonKey": "BB0011",
+        "buttonName": "Opening hype",
+        "fileName": "SB Opening hype.mp4"
+      },
+      "suggestedFileName": null,
+      "teamCode": null,
+      "drivePath": "Hype Videos/2026-2027/Opening hype.mp4",
+      "size": 734003200,
+      "md5": "0d4480a912eda54aa82e376e16dff096",
+      "sha256": null,
+      "eventKeys": [
+        "EV9701",
+        "EV9702"
+      ],
+      "sendNow": null
+    },
+    {
+      "fileKey": "BD0001-COLOURS",
+      "version": 1,
+      "kind": "data",
+      "tags": [
+        "colours"
+      ],
+      "button": null,
+      "suggestedFileName": "colours.json",
+      "teamCode": null,
+      "drivePath": "PiRaiders Broadcast Exchange/To Boards/BD0001/colours.json",
+      "size": 300,
+      "md5": "cccccccccccccccccccccccccccccccc",
+      "sha256": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+      "eventKeys": [
+        "EV9701",
+        "EV9702"
+      ],
+      "sendNow": null
+    },
+    {
+      "fileKey": "SC0018",
+      "version": 1,
+      "kind": "logo",
+      "tags": [],
+      "button": null,
+      "suggestedFileName": null,
+      "teamCode": "WHS",
+      "drivePath": "Logos/Wylie High.png",
+      "size": 77000,
+      "md5": "82254f945cb37a158923a77e7b824fe3",
+      "sha256": null,
+      "eventKeys": [
+        "EV9701",
+        "EV9702"
+      ],
+      "sendNow": null
+    },
+    {
+      "fileKey": "SC0019",
+      "version": 1,
+      "kind": "logo",
+      "tags": [],
+      "button": null,
+      "suggestedFileName": null,
+      "teamCode": "PRNC",
+      "drivePath": "Logos/Princeton.png",
+      "size": 88000,
+      "md5": "7195821100bb10462e2ba0eb71ea5261",
+      "sha256": null,
+      "eventKeys": [
+        "EV9701"
+      ],
+      "sendNow": null
+    }
+  ]
+}

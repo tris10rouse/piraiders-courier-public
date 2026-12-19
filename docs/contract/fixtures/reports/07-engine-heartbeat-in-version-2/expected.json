@@ -1,0 +1,6 @@
+{
+  "why": "Draft 0.3 (E-d): version 1's four kinds stay version 1; a heartbeat written as version 2 is not a version 2 kind.",
+  "leaf": "2b3c4d5e-6f70-4182-a3b4-c5d6e7f8a9b0",
+  "file": "r1-s0000000007.json",
+  "result": "SCHEMA_INVALID"
+}

@@ -1,0 +1,28 @@
+{
+  "why": "A button name is what he typed in Daktronics (\"Rowlett 10/15 hype: RTD\"): a slash and a colon are fine in a label, which is never used as a path. Applied.",
+  "folder": "BD0001",
+  "prior": {
+    "listSequence": 12,
+    "schoolYear": "2026-2027",
+    "bytes": "board-lists/01-valid/list.json"
+  },
+  "result": "applied",
+  "clearsPrevious": false,
+  "entries": {
+    "EF0012": {
+      "savedAs": "hype-opening.mp4"
+    },
+    "EF0015": {
+      "savedAs": "hype-senior-night.mp4"
+    },
+    "EF0021": {
+      "savedAs": "welcome.png"
+    },
+    "SC0007": {
+      "savedAs": "ROW.png"
+    },
+    "BD0001-COLOURS": {
+      "savedAs": "colours.json"
+    }
+  }
+}

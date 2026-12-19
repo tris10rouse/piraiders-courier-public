@@ -1,0 +1,21 @@
+{
+  "contract": "piraiders-engine-report/1",
+  "draft": "0.4.3",
+  "source": "The Scheduler repository: docs/engine/r176-schemas/report.schema.json, copied byte-identical; its references resolve against the Engine copy of selection.schema.json, whose referenced $defs are identical",
+  "schemas": [
+    {
+      "kind": "report",
+      "sourceSha256": "b028199a642c59891037df1634fcf4fcac0359c0a83032a3ec6e05e447c032dd",
+      "bytes": 6819,
+      "id": "https://schemas.piraiders.invalid/exchange/report.schema.json"
+    }
+  ],
+  "selectionDefs": [
+    "feedId",
+    "epoch",
+    "seq",
+    "selectionId",
+    "generation",
+    "sha256"
+  ]
+}

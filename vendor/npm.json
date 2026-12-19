@@ -1,0 +1,41 @@
+{
+  "note": "Runtime npm packages the Engine copies need (AGENTS.md hard rule 4: no runtime dependency outside vendor/). Installed from the npm registry at these exact versions, published files unchanged, the same versions as the Engine package-lock.json. Licences: MIT except fast-uri (BSD-3-Clause); each package keeps its LICENSE file. treeSha256: SHA-256 over each file's path and SHA-256, sorted (tests/vendor.test.js recomputes it).",
+  "packages": {
+    "ajv": {
+      "version": "8.20.0",
+      "license": "MIT",
+      "integrity": "sha512-Thbli+OlOj+iMPYFBVBfJ3OmCAnaSyNn4M1vz9T6Gka5Jt9ba/HIR56joy65tY6kx/FCF5VXNB819Y7/GUrBGA==",
+      "treeSha256": "cff68ad928bcaa6a82afe01588597e04805787174d0931f620c5831d0497e215"
+    },
+    "ajv-formats": {
+      "version": "3.0.1",
+      "license": "MIT",
+      "integrity": "sha512-8iUql50EUR+uUcdRQ3HDqa6EVyo3docL8g5WJ3FNcWmu62IbkGUue/pEyLBW8VGKKucTPgqeks4fIU1DA4yowQ==",
+      "treeSha256": "58f8a2537b739ba90f02d91194795346d966ccb831b8aad5385bd5489719b296"
+    },
+    "fast-deep-equal": {
+      "version": "3.1.3",
+      "license": "MIT",
+      "integrity": "sha512-f3qQ9oQy9j2AhBe/H9VC91wLmKBCCU/gDOnKNAYG5hswO7BLKj09Hc5HYNz9cGI++xlpDCIgDaitVs03ATR84Q==",
+      "treeSha256": "524f1e3e6b580f7188361e855b17770736142788894b51d1e5ca5a17dd4bf243"
+    },
+    "fast-uri": {
+      "version": "3.1.9",
+      "license": "BSD-3-Clause",
+      "integrity": "sha512-hS/0Wt3Ya043oKXs0sIxrMpKQITXhMLIrVAKKXi4gozGC9v7YRWVnXIZzjNPTO02M9BdxLCWqK1yRXgNziVyJQ==",
+      "treeSha256": "26200c77f8e34343c96093819cc1adf1665e66dc00aa1a503f841220c1ef2436"
+    },
+    "json-schema-traverse": {
+      "version": "1.0.0",
+      "license": "MIT",
+      "integrity": "sha512-NM8/P9n3XjXhIZn1lLhkFaACTOURQXjWhV4BA/RnOv8xvgqtqpAX9IO4mRQxSx1Rlo4tqzeqb0sOlruaOy3dug==",
+      "treeSha256": "c6ffb8ac1fab4e94614c5728e1692cd8bfc8bd37a16f12d62ed1730fefa6ff87"
+    },
+    "require-from-string": {
+      "version": "2.0.2",
+      "license": "MIT",
+      "integrity": "sha512-Xf0nWe6RseziFMu+Ap9biiUbmplq6S9/p+7w7YXP/JBHhrUDDUhwa+vANyubuqfZWTveU//DYVGsDG7RKL/vEw==",
+      "treeSha256": "6a30a7faf86803f4f62923df36bfaaeff0a97ae67cf5273588bd17aac38407e8"
+    }
+  }
+}

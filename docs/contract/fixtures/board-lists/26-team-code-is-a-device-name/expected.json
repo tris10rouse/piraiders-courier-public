@@ -1,0 +1,10 @@
+{
+  "why": "Draft 0.2 (S2): PRN.png is a name Windows refuses (a device name), so a Shorthand of PRN can't be a logo's name.",
+  "folder": "BD0001",
+  "prior": {
+    "listSequence": 12,
+    "schoolYear": "2026-2027",
+    "bytes": "board-lists/01-valid/list.json"
+  },
+  "result": "SCHEMA_INVALID"
+}
