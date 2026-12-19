@@ -6,7 +6,23 @@ Courier copies broadcast media from a shared folder to Windows playback machines
 
 Use Node 22.23.5 and run `npm run check`. The repository includes the pinned runtime dependencies in `vendor/`. The check runs the application tests and verifies the Engine pins and sample media lists. Some Windows cases skip on Linux.
 
-The read-only GitHub workflow runs the same checks on Linux and Windows. Windows also builds an isolated package, splits the ZIP and verifies its manifest. See [Deployment](DEPLOYMENT.md) for the release tools, private handoff and recovery steps.
+For product changes and pushes to main, the read-only GitHub workflow runs the same checks on Linux and Windows. Windows also builds an isolated package, splits the ZIP and verifies its manifest. See [Deployment](DEPLOYMENT.md) for the release tools, private handoff and recovery steps.
+
+## Short development loop
+
+| From the repo root | What you get |
+| --- | --- |
+| `node tools/find.cjs holdState` | Literal, case-insensitive matches grouped by likely definitions, usage and tests. Counts show truncation. |
+| `node tools/find.cjs src/core/hold.js:12` | Up to 17 numbered lines. For long lines or omitted matches, open the original. |
+| `node tools/find.cjs --files` | A source inventory. Use `git grep` for docs, vendor code and fixtures. |
+| `node tools/dev.cjs --plan` | Checks selected from the merge base with local `origin/main`, including tracked, staged and untracked work. Fetch main first if stale. |
+| `node tools/dev.cjs` | Run that plan with short output. Empty or uncertain diffs default to the full check. |
+| `node tools/dev.cjs src/app/tray.ps1` | Check only the named paths during an edit. Other changes are outside this run. |
+| `node tools/dev.cjs --full` | Run `npm run check` with a compact result. |
+
+Use a specific test file for a quick regression. Copying, game holds, updates and shared runtime edits select the full suite automatically. Failures include a bounded excerpt and a local temporary log. Keep raw logs private.
+
+In pull requests, only isolated README or Claude guide edits, the two local tools and standalone test files can use shorter CI. The workflow checks the merged diff against its first parent. Product changes, unknown paths, missing bases, deletions, manual runs and main keep full validation.
 
 ## Scope
 
