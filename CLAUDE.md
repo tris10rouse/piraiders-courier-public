@@ -1,7 +1,7 @@
-# PiRaiders Courier
+# PiRaiders Courier · Node 22.23.5
 
-This is the public development repo. Read the local README first. For packaging, updates or release work also read DEPLOYMENT.md. Use a focused test during edits, then run the checks below on the final tree.
+In this repo, start with `node tools/find.cjs holdState` (substitute your symbol or phrase). Pass a returned path:line for nearby code. Read only what the task needs.
 
-Use Node 22.23.5 and run `npm run check`. Keep tests in temporary folders and preserve byte-exact fixtures and vendor pins. Never use production shares or real signing keys. Verify Windows behavior separately before making platform claims.
+Use `node tools/dev.cjs` for the current diff, or pass paths for one iteration. Add a focused regression. Before handoff run `node tools/dev.cjs --full` for app changes. Report failures and skips.
 
-Keep student records, credentials, private logs and exports out of the repository and test output. Do not import history or copy files from a private checkout. Report test failures and skips.
+Read DEPLOYMENT.md for releases and updates. Use temporary folders. Preserve exact fixtures and pins. Verify Windows separately. No live shares or signing keys. Keep private history, exports, student data, credentials and logs out.

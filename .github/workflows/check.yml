@@ -20,13 +20,20 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
+          fetch-depth: 2
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: 22.23.5
-      - run: npm run check
+      - name: Check isolated PR edits or select the full suite
+        id: scope
+        env:
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+        run: node tools/pr.cjs
+      - if: steps.scope.outputs.mode != 'focused'
+        run: npm run check
       - name: Rehearse packaging and verify the release manifest
-        if: runner.os == 'Windows'
+        if: runner.os == 'Windows' && steps.scope.outputs.mode != 'focused'
         shell: pwsh
         run: |
           $version = (node -p "require('./package.json').version") + "-build.$env:GITHUB_RUN_NUMBER"

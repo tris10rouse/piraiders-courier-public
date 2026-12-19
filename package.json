@@ -8,6 +8,7 @@
     "node": ">=22"
   },
   "scripts": {
+    "dev": "node tools/dev.cjs",
     "test": "node --test \"tests/*.test.js\"",
     "check": "npm test && node tools/pin_check.js && node tools/scheduler_lists.js check"
   }
