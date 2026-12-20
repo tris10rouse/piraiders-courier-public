@@ -496,3 +496,26 @@ test('machine: no result carries a path, a file name or free text (hard rule 3)'
   };
   for (const r of results) walk(r);
 });
+
+test('L10 refuses conflicting known digests even when the first entry has none', () => {
+  const a = 'a'.repeat(64), b = 'b'.repeat(64);
+  for (const source of base().files.slice(0, 2)) {
+    for (const pair of [[a,b], [b,a], [a,a], [null,a], [null,null]]) {
+      for (let position = 0; position < 3; position++) {
+        const digests = pair.slice();
+        digests.splice(position, 0, null);
+        const doc = base();
+        const group = digests.map((sha256, i) => ({ ...source, sha256, fileKey: 'EF700' + i }));
+        const unrelated = doc.files[2];
+        doc.files = [...group, unrelated];
+        const got = core.readList(bytesOf(doc), doc.boardKey, null, valid);
+        assert.equal(got.result, 'applied');
+        assert.ok(got.entries[unrelated.fileKey].savedAs);
+        for (const { fileKey } of group) {
+          if (pair[0] && pair[0] !== pair[1]) assert.equal(got.entries[fileKey].refused, 'SEVERAL_FILES');
+          else assert.ok(got.entries[fileKey].savedAs);
+        }
+      }
+    }
+  }
+});

@@ -131,7 +131,15 @@ function severalFiles(files) {
     add('n/' + e.kind + '/' + savedName(e).toLowerCase(), e);
   }
   const refused = new Set();
-  for (const g of groups.values()) if (g.length > 1 && g.some(e => !sameFile(e, g[0]))) g.forEach(e => refused.add(e.fileKey));
+  for (const group of groups.values()) {
+    if (group.length < 2) continue;
+    // A missing digest can agree with either of two different known values.
+    // Compare against a known value whenever one exists, regardless of list order.
+    const reference = group.find(e => e.sha256 !== null) || group[0];
+    if (group.some(e => !sameFile(e, reference))) {
+      for (const entry of group) refused.add(entry.fileKey);
+    }
+  }
   return refused;
 }
 
