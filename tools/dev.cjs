@@ -6,7 +6,7 @@ const path = require('node:path');
 const { execFileSync, spawnSync } = require('node:child_process');
 
 // Keep this list deliberately narrow. Copy, restore, holds, credentials, updates,
-// pins, contracts, packaging, shared code and unknown paths always run the full gate.
+// pins, contracts, packaging and shared code default to the full gate.
 const focus = new Map([
   ['tools/dev.cjs', ['dev']],
   ['tools/find.cjs', ['find']],
@@ -18,11 +18,24 @@ const focus = new Map([
   ['src/core/tray.js', ['buttons', 'own_folders', 'pass', 'recent', 'restore', 'setup', 'tray']]
 ]);
 
-function choose(files) {
+// Opt-in first pass only. Pair each known module with its primary regression file.
+// New modules must opt in explicitly. Integration and release checks stay in --full.
+const primary = new Map();
+for (const name of ['boardlist', 'buttons', 'copy', 'hold', 'jobs', 'pass', 'recent', 'restore', 'setup', 'tray'])
+  primary.set('src/core/' + name + '.js', name);
+for (const name of ['boardlist', 'buttons', 'copy', 'pass', 'recent', 'reports', 'setup'])
+  primary.set('src/machine/' + name + '.js', name);
+primary.set('src/core/update.js', 'updates');
+
+function choose(files, quick = false) {
   const names = new Set();
   if (!files.length) return { kind: 'full' };
   for (const file of files) {
     if (['README.md', 'CLAUDE.md', 'DEPLOYMENT.md'].includes(file)) continue;
+    if (quick && primary.has(file)) {
+      names.add(primary.get(file));
+      continue;
+    }
     const test = /^tests\/([a-z0-9_-]+)\.test\.js$/.exec(file);
     const selected = test ? [test[1]] : focus.get(file);
     if (!selected) return { kind: 'full' };
@@ -32,7 +45,7 @@ function choose(files) {
   return names.size ? { kind: 'focused', tests: [...names].sort() } : { kind: 'docs' };
 }
 
-function plan(cwd, explicit = []) {
+function plan(cwd, explicit = [], quick = false) {
   const git = (...args) => execFileSync('git', args, {cwd, encoding: 'utf8', stdio: 'pipe'});
   try {
     let base = 'HEAD', files = explicit;
@@ -45,7 +58,7 @@ function plan(cwd, explicit = []) {
         files.push(changes[i + 1]);
       }
     }
-    const selection = choose(files);
+    const selection = choose(files, quick);
     if (selection.kind !== 'full' && !files.every(f => fs.lstatSync(path.join(cwd, f)).isFile()))
       return {kind: 'full'};
     if (selection.kind !== 'docs') return selection;
@@ -57,20 +70,33 @@ function plan(cwd, explicit = []) {
 }
 
 function run(args) {
-  const paths = args.filter(s => !['--plan', '--full'].includes(s));
-  if (paths.some(p => p.startsWith('-')) || (paths.length && args.includes('--full'))) {
-    console.error('Usage: node tools/dev.cjs [--plan] [--full | repo-relative paths...]');
+  const quick = args.includes('--quick');
+  const matches = args.filter(s => s.startsWith('--match='));
+  const match = matches[0]?.slice(8);
+  const paths = args.filter(s => !['--plan', '--full', '--quick'].includes(s) && !matches.includes(s));
+  if (paths.some(p => p.startsWith('-')) || ((quick || paths.length) && args.includes('--full')) ||
+      (matches.length && (!match || match.length > 180 || /[\x00-\x1f]/.test(match) || matches.length > 1 ||
+        !quick || paths.length !== 1))) {
+    console.error('Usage: node tools/dev.cjs [--plan] [--full | [--quick [--match=text]] repo-relative paths...]');
     return 2;
   }
   const cwd = path.resolve(__dirname, '..');
-  const p = args.includes('--full') ? {kind: 'full'} : plan(cwd, paths.map(s => s.replaceAll('\\', '/').replace(/^\.\//, '')));
-  const label = p.kind === 'focused' ? 'focused ' + p.tests.join(', ') :
+  const p = args.includes('--full') ? {kind: 'full'} : plan(cwd, paths.map(s => s.replaceAll('\\', '/').replace(/^\.\//, '')), quick);
+  if (match && (p.kind !== 'focused' || p.tests.length !== 1)) {
+    console.error('--match needs one test file or a module with one primary test');
+    return 2;
+  }
+  const label = p.kind === 'focused' ? (quick ? 'quick ' : 'focused ') + p.tests.join(', ') +
+    (match ? ' matching ' + JSON.stringify(match) : '') :
     p.kind === 'docs' ? 'docs diff check' : 'full npm run check';
   if (args.includes('--plan')) { console.log(label); return 0; }
 
-  // Never give user paths to a shell. Only selected test basenames reach Node.
+  // Direct Node invocation avoids a second process and exposes a genuine zero-test
+  // count for an unmatched name. A multi-file run still needs worker isolation.
+  const flags = quick && p.tests?.length === 1 ? [] : ['--test'];
+  if (match) flags.push('--test-name-pattern=' + match.replace(/[.*+?^$()|/[\]\\]/g, '\\$&'));
   const [cmd, ...argv] = p.kind === 'focused' ?
-    [process.execPath, '--test', '--test-reporter=tap', ...p.tests.map(n => 'tests/' + n + '.test.js')] :
+    [process.execPath, ...flags, '--test-reporter=tap', ...p.tests.map(n => 'tests/' + n + '.test.js')] :
     p.kind === 'docs' ? ['git', 'diff', '--check', p.base, '--', ...new Set(p.files)] :
     process.platform === 'win32' ? ['cmd.exe', '/d', '/c', 'npm run check'] : ['npm', 'run', 'check'];
   const env = {...process.env};
@@ -79,9 +105,11 @@ function run(args) {
   const r = spawnSync(cmd, argv, {cwd, env, encoding: 'utf8', maxBuffer: 16 * 1024 * 1024});
   const output = [r.stdout, r.stderr, r.error?.message].filter(Boolean).join('\n');
   const info = (output.match(/^# (?:pass|fail|skipped) \d{1,9}$/gm) || []).slice(-3);
-  const ok = r.status === 0 && !r.error;
+  const empty = quick && p.kind === 'focused' && !info.some(s => /^# pass [1-9]/.test(s));
+  const ok = r.status === 0 && !r.error && !empty;
   console.log([ok ? 'PASS' : 'FAIL', label, ...info, (Date.now() - start) + 'ms'].join(' '));
   if (!ok) {
+    if (empty && r.status === 0) console.error('No passing tests. Check the filter and platform skips.');
     const log = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'courier-check-')), 'check.log');
     fs.writeFileSync(log, output, {mode: 0o600});
     const first = output.search(/^not ok /m);

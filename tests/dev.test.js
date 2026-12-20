@@ -38,6 +38,25 @@ function fixture(t) {
   return {cwd, git, put};
 }
 
+test('quick is opt-in, combines primary tests and falls back on unrelated changes', t => {
+  const hold = 'src/core/hold.js';
+  assert.equal(choose([hold]).kind, 'full');
+  assert.deepEqual(choose([hold, 'tests/hold.test.js', 'src/machine/copy.js', 'src/core/update.js'], true),
+    {kind:'focused', tests:['copy', 'hold', 'updates']});
+  for (const other of ['src/core/new.js','src/machine/update.js','src/machine/keystore.js','tools/pr.cjs',
+    'packaging/build.js','package.json','src/core/contract/a.json']) {
+    assert.equal(choose([hold, other], true).kind, 'full', other);
+  }
+  const {cwd, git, put} = fixture(t);
+  git('update-ref', 'refs/remotes/origin/main', 'HEAD');
+  fs.mkdirSync(path.join(cwd, 'src/core'), {recursive:true});
+  put(hold);
+  assert.deepEqual(plan(cwd, [], true), {kind:'focused', tests:['hold']});
+  assert.equal(plan(cwd).kind, 'full');
+  git('rm', 'tests/a.test.js');
+  assert.equal(plan(cwd, [], true).kind, 'full');
+});
+
 test('dev scans branch, index, unstaged and untracked files and fails closed on missing base or renames', t => {
   const {cwd, git, put} = fixture(t);
   put('README.md', 'edit\n');
@@ -81,4 +100,19 @@ test('dev previews without running tests, bounds diagnostics and propagates erro
   assert.equal(ok.status, 0);
   assert.match(ok.stdout, /^PASS focused a # pass 1 # fail 0 # skipped 0/);
   assert.ok(ok.stdout.length < 100);
+  put(file, "const test = require('node:test'); test('a.b[0]', () => {}); test('axb0', () => { throw Error('fail'); });");
+  assert.equal(run('--quick', file).status, 1);
+  const filtered = run('--quick', '--match=a.b[0]', file);
+  assert.equal(filtered.status, 0);
+  assert.match(filtered.stdout, /# pass 1 # fail 0/);
+  const unmatched = run('--quick', '--match=missing', file);
+  assert.equal(unmatched.status, 1);
+  assert.match(unmatched.stderr, /No passing tests/);
+  assert.equal(run('--quick', '--match=/axb/', file).status, 1);
+  assert.equal(run('--quick', '--match=', file).status, 2);
+  assert.equal(run('--quick', '--match=ok', file, 'tests/b.test.js').status, 2);
+  assert.equal(run('--full', '--quick').status, 2);
+  assert.equal(run('--match=ok', file).status, 2);
+  put(file, "require('node:test').skip('skipped here', () => {});");
+  assert.equal(run('--quick', file).status, 1);
 });

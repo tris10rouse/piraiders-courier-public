@@ -23,14 +23,33 @@ function snippet(line, at = 0) {
   return (from ? '…' : '') + line.slice(from, from + 180).trimEnd() + (line.length > from + 180 ? '…' : '');
 }
 
+// One pass for several symbols. Return locations only, with explicit ambiguity.
+function definitions(names, files, read) {
+  if (!names.length || names.length > 12 || names.some(s => !/^[a-z_$][\w$]*$/i.test(s)))
+    throw Error('Use --defs with 1 to 12 identifiers');
+  const hits = new Map(names.map(name => [name, []]));
+  const declaration = /^\s*(?:export\s+)?(?:async\s+)?(?:(?:function|class|var|let|const|def)\s+([a-z_$][\w$]*)|([a-z_$][\w$]*)\s*(?:\([^();{}]*\)\s*\{|:\s*(?:async\s+)?function\b))/i;
+  for (const file of files) {
+    if (file.startsWith('tests/') || !/\.(?:[cm]?js|gs|py)$/.test(file)) continue;
+    for (const [i, line] of read(file).entries()) {
+      const m = declaration.exec(line);
+      if (m) hits.get(m[1] || m[2])?.push(file + ':' + (i + 1));
+    }
+  }
+  return [...hits].map(([name, list]) => name + ' ' + (list.slice(0, 3).join(' ') || 'no definition found') +
+    (list.length > 3 ? ' +' + (list.length - 3) : '')).join('\n');
+}
+
 function lookup(query, cwd = root) {
-  if (!query || query.length > 120 || /[\x00-\x1f]/.test(query))
-    throw Error('Use node tools/find.cjs "words" | path:line | --files');
+  const batch = query?.startsWith('--defs ') || query === '--defs';
+  if (!query || query.length > (batch ? 512 : 120) || /[\x00-\x1f]/.test(query))
+    throw Error('Use node tools/find.cjs "words" | path:line | --files | --defs name ...');
   cwd = fs.realpathSync(cwd);
   const files = inventory(cwd);
   if (query === '--files') return files.join('\n');
-  const location = /^(.+):(\d+)$/.exec(query);
+  const location = /^([^:]+):(\d+)(?::\d+)?$/.exec(query);
   const read = file => fs.readFileSync(path.join(cwd, file), 'utf8').split(/\r?\n/);
+  if (batch) return definitions(query.split(/ +/).slice(1), files, read);
   if (location) {
     const [, file, number] = location;
     if (!files.includes(file)) throw Error('Choose a repository path from --files');
@@ -52,7 +71,7 @@ function lookup(query, cwd = root) {
       const exact = !identifier || (!/[\w$]$/.test(prefix) && !/^[\w$]/.test(suffix));
       const definition = exact && identifier && (
         /\b(?:function|class|var|let|const|def)\s+$/i.test(prefix) ||
-        (/^\s*(?:async\s+)?$/.test(prefix) && /^\s*(?:\([^;{}]*\)\s*\{|:\s*(?:async\s+)?function\b)/.test(suffix)));
+        (/^\s*(?:async\s+)?$/.test(prefix) && /^\s*(?:\([^();{}]*\)\s*\{|:\s*(?:async\s+)?function\b)/.test(suffix)));
       const group = file.startsWith('tests/') ? 'tests' : definition ? 'definitions' : 'usage';
       const comment = /^\s*(?:\/\/|\/\*|\*|#)/.test(line);
       const score = (exact ? 0 : 4) + (comment ? 2 : 0) + (line.includes(query) ? 0 : 1);

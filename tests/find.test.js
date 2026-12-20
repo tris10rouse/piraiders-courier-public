@@ -39,4 +39,11 @@ test('source lookup ranks current definitions, references and tests with bounded
   write('src/sample.js', 'function updated() {}');
   assert.match(lookup('UPDATED', root), /src\/sample.js:1/);
   assert.match(lookup('[.*]', root), /^No source matches/);
+  write('src/other.js', '  async function doThing(x) {}\nconst other = { run() {} };\n  updated(x) {');
+  assert.equal(lookup('--defs doThing updated compute updated', root),
+    'doThing src/other.js:1\nupdated src/other.js:3 src/sample.js:1\ncompute no definition found');
+  assert.throws(() => lookup('--defs', root));
+  assert.throws(() => lookup('--defs .*', root));
+  assert.throws(() => lookup('--defs ' + Array(13).fill('x').join(' '), root));
+  assert.equal(lookup('src/other.js:1:12', root), lookup('src/other.js:1', root));
 });
