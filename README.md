@@ -12,6 +12,7 @@ For product changes and pushes to main, the read-only GitHub workflow runs the s
 
 | From the repo root | What you get |
 | --- | --- |
+| `node tools/find.cjs --in src/core/boardlist.js readList severalFiles` | Line numbers for multiple literal searches in one file. Use a directory like `docs/contract` to search several files. |
 | `node tools/find.cjs --defs holdState gameOn` | Likely code definitions for up to 12 case-sensitive names in one scan. Shows up to three locations per name with counts for extras. |
 | `node tools/find.cjs holdState` | Literal, case-insensitive matches grouped by likely definitions, usage and tests. Counts show truncation. |
 | `node tools/find.cjs src/core/hold.js:12` | Up to 17 numbered lines. For long lines or omitted matches, open the original. |
@@ -26,6 +27,8 @@ For product changes and pushes to main, the read-only GitHub workflow runs the s
 Use `--quick` for early feedback only. It selects primary tests for known core and machine modules, including copying and game holds. Integration checks may be omitted. Unknown inputs still select the full suite. Without `--quick`, copying, game holds and updates select full validation. Run `--full` before handing off app changes. Failures include a bounded excerpt and a local temporary log. Keep raw logs private.
 
 In pull requests, only isolated README or Claude guide edits, the two local tools and standalone test files can use shorter CI. The workflow checks the merged diff against its first parent. Product changes, unknown paths, missing bases, deletions, manual runs and main keep full validation.
+
+With `--in`, quote each phrase separately. Search up to eight case-insensitive terms. The output groups consecutive lines and counts omitted matches after 96 lines per term in a single file, or 12 lines per file across four files for directories. Use `.` for all searchable sources and tracked project documentation. Open the relevant lines with Claude Code’s Read tool before editing. For a broad review, start with `git diff --stat` and use `git diff -U1 -- path` to inspect each relevant change.
 
 ## Scope
 

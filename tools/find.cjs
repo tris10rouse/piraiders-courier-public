@@ -5,17 +5,72 @@ const path = require('node:path');
 const { execFileSync } = require('node:child_process');
 const root = path.resolve(__dirname, '..');
 
-function inventory(cwd) {
+function inventory(cwd, scope) {
   const files = execFileSync('git', ['ls-files', '-z', '--cached', '--others', '--exclude-standard', '--',
     'src', 'gas', 'starter', 'packaging', 'tests', 'tools', 'schema.json'], { cwd, encoding: 'utf8' });
-  return files.split('\0').filter(file => !/[\x00-\x1f]/.test(file)).filter(file =>
+  const source = files.split('\0').filter(file =>
     /\.(?:[cm]?js|gs|css|html|ps1|py|cmd|schema\.json)$/.test(file) || file === 'schema.json'
-  ).filter(file => !/(?:^|\/)(?:vendor|node_modules|fixtures|private|dist)\/|^src\/(?:vendor-|demo-real\.js)/.test(file))
+  );
+  if (scope && /^(?:\.|docs(?:\/.*)?|[^/]+\.md)$/.test(scope)) {
+    const docs = execFileSync('git', ['ls-files', '-z', '--cached', '--', 'docs', 'README.md', 'CLAUDE.md',
+      'DEPLOYMENT.md', 'OPERATOR-CHECKLIST.md'], {cwd, encoding:'utf8'});
+    source.push(...docs.split('\0').filter(f => f.endsWith('.md')));
+  }
+  return source.filter(f => !scope || scope === '.' || f === scope || f.startsWith(scope + '/'))
+    .filter(file => !/[\x00-\x1f]/.test(file))
+    .filter(file => !/(?:^|\/)(?:vendor|node_modules|fixtures|private|dist)\/|^src\/(?:vendor-|demo-real\.js)/.test(file))
     .filter(file => {
       const abs = path.join(cwd, file);
       // Never follow a link into a private data folder, even through a parent directory.
       return fs.existsSync(abs) && fs.realpathSync(abs) === abs && fs.statSync(abs).isFile();
     }).sort();
+}
+
+function ranges(nums) {
+  const parts = [];
+  for (let i = 0; i < nums.length; i++) {
+    const first = nums[i];
+    while (nums[i+1] === nums[i] + 1) i++;
+    parts.push(first === nums[i] ? first : first + '-' + nums[i]);
+  }
+  return parts.join(',');
+}
+
+// One pass over the chosen files. Return line locations without copying source text.
+function locate([scope, ...terms], cwd = root) {
+  if (!scope || !terms.length || terms.length > 8 ||
+      terms.some(t => !t.trim() || t.length > 100 || /[\x00-\x1f]/.test(t)))
+    throw Error('Use --in path with 1 to 8 literal terms, quoting each phrase');
+  cwd = fs.realpathSync(cwd);
+  scope = scope.replaceAll('\\', '/').replace(/\/$/, '').replace(/^\.\//, '');
+  if (!scope || scope.startsWith('/') || scope.split('/').includes('..')) throw Error('Use a repo-relative path');
+  const files = inventory(cwd, scope);
+  if (!files.length) throw Error('No searchable source or tracked documentation at that path');
+  const hits = terms.map(term => ({term, needle:term.toLowerCase(), count:0, rows:new Map()}));
+  for (const file of files) {
+    const lines = fs.readFileSync(path.join(cwd, file), 'utf8').split(/\r?\n/);
+    for (const [i, line] of lines.entries()) {
+      const lower = line.toLowerCase();
+      for (const hit of hits) {
+        if (!lower.includes(hit.needle)) continue;
+        hit.count++;
+        if (!hit.rows.has(file) && hit.rows.size < 4) hit.rows.set(file, []);
+        const rows = hit.rows.get(file);
+        if (rows && rows.length < (file === scope ? 96 : 12)) rows.push(i + 1);
+      }
+    }
+  }
+  return hits.map(({term, count, rows}) => {
+    const places = [];
+    let shown = 0;
+    for (const [file, nums] of rows) {
+      places.push((file === scope ? '' : file + ':') + ranges(nums));
+      shown += nums.length;
+    }
+    if (!count) return term + ' no matches';
+    if (count > shown) places.push('+' + (count - shown) + ' more');
+    return [term, ...places].join(' ');
+  }).join('\n');
 }
 
 function snippet(line, at = 0) {
@@ -95,7 +150,8 @@ function lookup(query, cwd = root) {
 }
 
 if (require.main === module) {
-  try { console.log(lookup(process.argv.slice(2).join(' ').trim())); }
+  const args = process.argv.slice(2);
+  try { console.log(args[0] === '--in' ? locate(args.slice(1)) : lookup(args.join(' ').trim())); }
   catch (error) { console.error(error.message); process.exitCode = 1; }
 }
-module.exports = { lookup };
+module.exports = { lookup, locate };
