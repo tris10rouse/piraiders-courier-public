@@ -113,6 +113,13 @@ test('dev previews without running tests, bounds diagnostics and propagates erro
   assert.equal(run('--quick', '--match=ok', file, 'tests/b.test.js').status, 2);
   assert.equal(run('--full', '--quick').status, 2);
   assert.equal(run('--match=ok', file).status, 2);
+  // Braces are literal too: x{2} must not run the test named xx, and {2} alone is not a bad pattern.
+  put(file, "const test = require('node:test'); test('x{2}', () => { throw Error('ran'); }); test('xx', () => {});");
+  for (const text of ['x{2}', '{2}']) {
+    const braces = run('--quick', '--match=' + text, file);
+    assert.equal(braces.status, 1);
+    assert.match(braces.stdout, /# pass 0 # fail 1/);
+  }
   put(file, "require('node:test').skip('skipped here', () => {});");
   assert.equal(run('--quick', file).status, 1);
 });

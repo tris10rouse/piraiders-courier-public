@@ -80,12 +80,12 @@ function snippet(line, at = 0) {
 
 // One pass for several symbols. Return locations only, with explicit ambiguity.
 function definitions(names, files, read) {
-  if (!names.length || names.length > 12 || names.some(s => !/^[a-z_$][\w$]*$/i.test(s)))
+  if (!names.length || names.length > 12 || names.some(s => !/^[a-z_$][\w$]*(?:-\w+)*$/i.test(s)))
     throw Error('Use --defs with 1 to 12 identifiers');
   const hits = new Map(names.map(name => [name, []]));
-  const declaration = /^\s*(?:export\s+)?(?:async\s+)?(?:(?:function|class|var|let|const|def)\s+([a-z_$][\w$]*)|([a-z_$][\w$]*)\s*(?:\([^();{}]*\)\s*\{|:\s*(?:async\s+)?function\b))/i;
+  const declaration = /^\s*(?:export\s+)?(?:async\s+)?(?:(?:function|class|var|let|const|def)\s+([a-z_$][\w$]*(?:-\w+)*)|([a-z_$][\w$]*)\s*(?:\([^();{}]*\)\s*\{|:\s*(?:async\s+)?function\b))/i;
   for (const file of files) {
-    if (file.startsWith('tests/') || !/\.(?:[cm]?js|gs|py)$/.test(file)) continue;
+    if (file.startsWith('tests/') || !/\.(?:[cm]?js|gs|py|html|ps1)$/.test(file)) continue;
     for (const [i, line] of read(file).entries()) {
       const m = declaration.exec(line);
       if (m) hits.get(m[1] || m[2])?.push(file + ':' + (i + 1));
