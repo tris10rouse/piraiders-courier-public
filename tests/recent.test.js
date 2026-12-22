@@ -173,8 +173,8 @@ test('ui: Pause until tomorrow from the tray, then resume; pop-ups go to the tra
   const r = rule.addOutcomes(null, [out({ ok: true, code: 'DELIVERED' })], local(16, 10));
   await recentStore.saveRecent(dir, r.state);
   const opened = [];
-  let resumed = 0, checks = 0;
-  const ui = startUi({ dir, log, now: () => local(21), resume: () => resumed++, checkNow: async () => { checks++; return { ran: true, waiting: 0, news: [] }; }, opener: url => { opened.push(url); return true; },
+  let resumed = 0, checks = 0, quietOff = 0;
+  const ui = startUi({ dir, log, now: () => local(21), resume: () => resumed++, quietOff: async () => { quietOff++; }, checkNow: async () => { checks++; return { ran: true, waiting: 0, news: [] }; }, opener: url => { opened.push(url); return true; },
     trayCommand: { file: process.execPath, args: [FAKE, record, 'pause', '-'] } });
   await ui.start();
   try {
@@ -204,6 +204,8 @@ test('ui: Pause until tomorrow from the tray, then resume; pop-ups go to the tra
     const pressed = await req(port, 'POST', `/${key}/api/check`, { origin: `http://127.0.0.1:${port}`, body: {} });
     assert.equal(pressed.json.screen.checked, 'Checking now…');
     assert.ok(await waitFor(() => checks === 2));
+    assert.equal((await req(port, 'POST', `/${key}/api/quiet/off`, { origin: `http://127.0.0.1:${port}`, body: {} })).json.ok, true);
+    assert.equal(quietOff, 1);
     const got = await req(port, 'GET', `/${key}/api/recent`);
     assert.equal(got.json.screen.machine, 'Arena laptop');
     assert.deepEqual(got.json.screen.items.map(i => [i.label, i.words]), [['Girls Basketball Hype', 'Delivered (3.1 GB)']]);

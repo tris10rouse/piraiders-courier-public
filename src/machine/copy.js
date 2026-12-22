@@ -3,6 +3,10 @@
 // opts.replacedVersion: the list version of the file being replaced, when the caller knows it (else null).
 // opts.stillGo(): asked just before the swap (after the copy, which can take minutes for a video); false means a game
 //   now holds the file (row C-022): the temp file is deleted, the real file untouched, the result HELD.
+// opts.stage: get the next version ready only: steps 4 and 5, the checked copy left beside the real file as
+//   "<name>.courier-new", which is not looked at or touched (it may be playing). The result is STAGED. A later deliver
+//   of the same bytes finds that copy, checks it, and only has to swap; any other deliver deletes it.
+// opts.keepNew: with stillGo's HELD, the checked copy stays beside the real file too.
 //   1. put right anything a crash left (recover);
 //   2. the file already there with the right bytes: nothing to do;
 //   3. the file to be replaced is open: FILE_IN_USE, nothing touched (hard rule 1);
@@ -53,17 +57,21 @@ const IN_USE_CODES = new Set(['EBUSY', 'EPERM', 'EACCES']);
 // Hashes of a file, remembered while its size, change time and identity stay the same, so a pass does not reread a
 // large video that is already right (the show machine stays light, hard rule 4).
 const hashCache = new Map();
-const CACHE_MAX = 500;
+const CACHE_MAX = 5000;
+const hashKey = (file, st) => [file, st.size, st.mtimeMs, st.ctimeMs, st.ino, st.dev].join('|');
+function remember(key, h) {
+  if (hashCache.size >= CACHE_MAX) hashCache.delete(hashCache.keys().next().value);
+  hashCache.set(key, h);
+}
+// The hashes when they are already known, else null (never a read).
+async function knownHashes(file) { return hashCache.get(hashKey(file, await fsp.stat(file))) || null; }
 async function hashes(file) {
   const st = await fsp.stat(file);
-  const key = [file, st.size, st.mtimeMs, st.ctimeMs, st.ino, st.dev].join('|');
+  const key = hashKey(file, st);
   const hit = hashCache.get(key);
   if (hit) return hit;
   const h = await readHashes(file);
-  if (h.size === st.size) {
-    if (hashCache.size >= CACHE_MAX) hashCache.delete(hashCache.keys().next().value);
-    hashCache.set(key, h);
-  }
+  if (h.size === st.size) remember(key, h);
   return h;
 }
 
@@ -173,10 +181,11 @@ async function keepPrevious(courierDir, oldFile, info, nowMs) {
 // "<name>.courier-new" alone: a copy never swapped in; deleted (the real file was never touched).
 // "<name>.courier-old" without "<name>": a crash between the swap's renames; the old file goes back to its name.
 // "<name>.courier-old" with "<name>": the swap finished; the old version goes to Previous.
+// ctx.keepNew: the "<name>.courier-new" is left for the caller, who checks it.
 async function recover(folder, savedName, ctx) {
   if (!inFolder(folder, savedName)) return 'bad_name';
   const real = path.join(folder, savedName), tmp = path.join(folder, plan.tempName(savedName)), old = path.join(folder, plan.oldName(savedName));
-  await unlinkQuiet(tmp);
+  if (!ctx.keepNew) await unlinkQuiet(tmp);
   if (!(await statOrNull(old))) return 'clean';
   if (!(await statOrNull(real))) { await fsp.rename(old, real); return 'put_back'; }
   await keepPrevious(ctx.courierDir, old, { job: ctx.job, savedName, fileKey: ctx.fileKey, version: null }, ctx.nowMs);
@@ -196,35 +205,45 @@ async function deliver(opts) {
   try {
     const st = await statOrNull(folder);
     if (!st || !st.isDirectory()) return out(false, 'FOLDER_MISSING');
-    await recover(folder, savedName, { courierDir, job, savedName, fileKey: opts.fileKey, version: opts.version, nowMs });
+    await recover(folder, savedName, { courierDir, job, savedName, fileKey: opts.fileKey, version: opts.version, nowMs, keepNew: true });
 
     const real = path.join(folder, savedName), tmp = path.join(folder, plan.tempName(savedName)), old = path.join(folder, plan.oldName(savedName));
     const cur = await statOrNull(real);
-    if (cur && cur.size === expect.size && matches(await hashes(real), expect)) return out(true, 'ALREADY_THERE');
-    if (cur && hooks.fileInUse(real)) return out(false, 'FILE_IN_USE');
+    // A copy left ready beside it (opts.stage), or by a stop part way: kept only when it is exactly what is wanted.
+    const left = await statOrNull(tmp);
+    const isReady = !!left && left.size === expect.size && matches(await hashes(tmp), expect);
+    if (left && !isReady) await unlinkQuiet(tmp);
+    if (!opts.stage) {
+      if (cur && cur.size === expect.size && matches(await hashes(real), expect)) { await unlinkQuiet(tmp); return out(true, 'ALREADY_THERE'); }
+      if (cur && hooks.fileInUse(real)) return out(false, 'FILE_IN_USE');
+    } else if (isReady) return out(true, 'STAGED');
 
     const prevRoot = previousRoot(courierDir);
     await fsp.mkdir(prevRoot, { recursive: true });
     const oneDrive = cur ? await hooks.sameDrive(folder, prevRoot) : false;
     const needed = plan.neededBytes(expect.size, cur && oneDrive ? cur.size : 0);
     const free = hooks.freeBytes(folder);
-    if (!plan.hasRoom(needed, free)) return out(false, 'NO_SPACE', { neededBytes: needed, freeBytes: free });
+    if (!isReady && !plan.hasRoom(needed, free)) return out(false, 'NO_SPACE', { neededBytes: needed, freeBytes: free });
     // Previous on another drive: that drive must hold the old version (row C-017).
     if (cur && !oneDrive) {
       const prevFree = hooks.freeBytes(prevRoot);
       if (!plan.hasRoom(cur.size, prevFree)) return out(false, 'NO_SPACE', { neededBytes: cur.size, freeBytes: prevFree });
     }
 
-    try { await fsp.copyFile(source, tmp); } catch (e) {
-      await unlinkQuiet(tmp);
-      if (e && (e.code === 'EACCES' || e.code === 'EPERM' || e.code === 'EROFS')) return out(false, 'FOLDER_NOT_WRITABLE');
-      if (e && e.code === 'ENOSPC') return out(false, 'NO_SPACE', { neededBytes: needed, freeBytes: free });
-      throw e;
+    if (!isReady) {
+      try { await fsp.copyFile(source, tmp); } catch (e) {
+        await unlinkQuiet(tmp);
+        if (e && (e.code === 'EACCES' || e.code === 'EPERM' || e.code === 'EROFS')) return out(false, 'FOLDER_NOT_WRITABLE');
+        if (e && e.code === 'ENOSPC') return out(false, 'NO_SPACE', { neededBytes: needed, freeBytes: free });
+        throw e;
+      }
+      if (!matches(await hashes(tmp), expect)) { await unlinkQuiet(tmp); return out(false, 'CHECKSUM_MISMATCH'); }
     }
-    if (!matches(await hashes(tmp), expect)) { await unlinkQuiet(tmp); return out(false, 'CHECKSUM_MISMATCH'); }
+    if (opts.stage) return out(true, 'STAGED');
+    const checked = await hashes(tmp), was = await fsp.stat(tmp);
 
     await hooks.beforeSwap();
-    if (opts.stillGo && !(await opts.stillGo())) { await unlinkQuiet(tmp); return out(false, 'HELD'); }
+    if (opts.stillGo && !(await opts.stillGo())) { if (!opts.keepNew) await unlinkQuiet(tmp); return out(false, 'HELD'); }
     if (cur) {
       if (hooks.fileInUse(real)) { await unlinkQuiet(tmp); return out(false, 'FILE_IN_USE'); }
       try { await fsp.rename(real, old); } catch (e) {
@@ -239,6 +258,8 @@ async function deliver(opts) {
       await unlinkQuiet(tmp);
       throw e;
     }
+    // The same file under its new name: known, so the next pass never rereads it.
+    try { const st = await fsp.stat(real); if (st.ino === was.ino && st.size === was.size && st.mtimeMs === was.mtimeMs) remember(hashKey(real, st), checked); } catch { /* read again */ }
     // The new file is in place: a failure keeping the old one leaves it as "<name>.courier-old" for the next pass
     // (recover) and is reported as previousProblem, never swallowed (row C-017).
     let previousId = null;
@@ -264,6 +285,13 @@ async function replacedVersionOf(courierDir, job, folder, savedName) {
     const r = ondisk.onDiskFor(await ondisk.loadOnDisk(courierDir), job, savedName, (await hashes(real)).md5);
     return r ? r.version : null;
   } catch { return null; }
+}
+
+// Deletes the copy got ready beside `savedName` (opts.stage) when no list wants that file any more. The caller gives
+// only what it got ready itself, so a file of his own with such a name is never touched. True when nothing is left.
+async function dropStaged(folder, savedName) {
+  if (!inFolder(folder, savedName)) return true;
+  try { await fsp.unlink(path.join(folder, plan.tempName(savedName))); return true; } catch (e) { return !!e && e.code === 'ENOENT'; }
 }
 
 // ---- Restore a previous version… ----
@@ -442,4 +470,4 @@ async function tidyPrevious(courierDir, list, nowMs) {
   return { cleared: gone.size, problem: null };
 }
 
-module.exports = { deliver, replacedVersionOf, inFolder, restore, listPrevious, loadRestored, recordRestored, forgetRestored, RESTORED, PENDING, loadPending, notePending, clearPending, loadRestoredAll, resetRestored, tidyPrevious, recover, loadIndex, fileInUse, freeBytes, hashes, moveFile, PREVIOUS };
+module.exports = { hashCache, knownHashes, dropStaged, deliver, replacedVersionOf, inFolder, restore, listPrevious, loadRestored, recordRestored, forgetRestored, RESTORED, PENDING, loadPending, notePending, clearPending, loadRestoredAll, resetRestored, tidyPrevious, recover, loadIndex, fileInUse, freeBytes, hashes, moveFile, PREVIOUS };

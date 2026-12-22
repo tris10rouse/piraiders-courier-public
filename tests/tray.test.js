@@ -75,6 +75,8 @@ test('tray: files not arriving turn the dot red with why; every reason fits the 
   assert.equal(sc.checked, 'Last checked 4:10 pm');
   assert.equal(sc.version, '0.2.0-build.9');
   assert.equal(tray.jobsScreen(arena(), null, ok, null, { checking: true }).checked, 'Checking now…');
+  assert.match(tray.jobsScreen(arena(), null, ok, null, { quietFiles: 2 }).quiet, /^2 big files wait until the game ends/);
+  assert.equal(tray.jobsScreen(arena(), null, ok, null, { quietFiles: 0 }).quiet, null);
   const green = { colour: 'green' };
   assert.equal(tray.checkWords(green, { waiting: 0 }, {}), 'Checked. Everything is up to date.');
   assert.match(tray.checkWords(green, { waiting: 2 }, {}), /2 files are waiting/);

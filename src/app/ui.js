@@ -22,7 +22,7 @@ const open = require('./open.js');
 const REFRESH_MS = 10 * 60 * 1000;
 
 // dir: the courier's folder. trayCommand: null for no tray (off Windows). opener(url) -> bool.
-function startUi({ dir, log, trayCommand, opener, check = s => settings.checkJobs(s), now = () => Date.now(), lists = () => [], exclusive = fn => fn(), recordRestored = null, notePending = null, dropPending = null, resetRestored = null, paused = () => null, lastDeliveryMs = null, resume = () => {}, checkNow = null, trouble = () => null, checkedAtMs = () => null, checking = () => false, version = null, onPaired = () => {}, quietReports = fn => fn(), buttons = null, buttonsProblem = null, editButton = null, guideHooks = {}, picker = null, setTimer = setInterval, clearTimer = clearInterval }) {
+function startUi({ dir, log, trayCommand, opener, check = s => settings.checkJobs(s), now = () => Date.now(), lists = () => [], exclusive = fn => fn(), recordRestored = null, notePending = null, dropPending = null, resetRestored = null, paused = () => null, lastDeliveryMs = null, resume = () => {}, checkNow = null, quietOff = null, quietFiles = () => 0, trouble = () => null, checkedAtMs = () => null, checking = () => false, version = null, onPaired = () => {}, quietReports = fn => fn(), buttons = null, buttonsProblem = null, editButton = null, guideHooks = {}, picker = null, setTimer = setInterval, clearTimer = clearInterval }) {
   let asked = null;   // the check he asked for, while it runs
   const store = {
     load: () => settings.loadSettings(dir),
@@ -54,7 +54,7 @@ function startUi({ dir, log, trayCommand, opener, check = s => settings.checkJob
       // C-034: the PiRaiders folder, for the Jobs screen's one line about Google Drive's setting (its path only).
       let setupDone = true, root = null;
       try { const su = setupStore.loadSetup(dir).setup; setupDone = !!su; root = su ? su.root : null; } catch { setupDone = false; }
-      return { himPausedUntilMs, lastDeliveryMs: last, nowMs, setupDone, root, trouble: trouble(), checkedAtMs: checkedAtMs(), checking: !!asked || checking(), version };
+      return { himPausedUntilMs, lastDeliveryMs: last, nowMs, setupDone, root, trouble: trouble(), quietFiles: quietFiles(), checkedAtMs: checkedAtMs(), checking: !!asked || checking(), version };
     },
     // The Buttons screen (row C-020): the pass's live look and his edits; without a pass, no Buttons routes.
     buttons: buttons || undefined,
@@ -92,6 +92,7 @@ function startUi({ dir, log, trayCommand, opener, check = s => settings.checkJob
     now,
     onChange: () => refresh(),
     checkNow: checkNow ? () => { lookNow().catch(() => log('CHECK_FAILED')); } : null,
+    quietOff,
     // picker: tests only (no tray there); the real one is the tray helper's Windows folder picker.
     pickFolder: title => (picker ? picker(title) : host ? host.pickFolder(title) : Promise.resolve({ ok: false, code: 'NO_TRAY' })),
   });
@@ -181,7 +182,7 @@ function startUi({ dir, log, trayCommand, opener, check = s => settings.checkJob
 }
 
 // What the real worker uses: the PowerShell tray and Edge on Windows; elsewhere neither (development).
-function machineUi({ dir, log, env = process.env, platform = process.platform, lists, exclusive, recordRestored, notePending, dropPending, resetRestored, paused, lastDeliveryMs, resume, checkNow, trouble, checkedAtMs, checking, version, onPaired, quietReports, buttons, buttonsProblem, editButton }) {
+function machineUi({ dir, log, env = process.env, platform = process.platform, lists, exclusive, recordRestored, notePending, dropPending, resetRestored, paused, lastDeliveryMs, resume, checkNow, quietOff, quietFiles, trouble, checkedAtMs, checking, version, onPaired, quietReports, buttons, buttonsProblem, editButton }) {
   const noBrowser = env.COURIER_NO_BROWSER === '1';
   return startUi({
     dir,
@@ -196,6 +197,8 @@ function machineUi({ dir, log, env = process.env, platform = process.platform, l
     lastDeliveryMs,
     resume,
     checkNow,
+    quietOff,
+    quietFiles,
     trouble,
     checkedAtMs,
     checking,

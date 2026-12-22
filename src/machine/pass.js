@@ -25,6 +25,11 @@
 // Button checks (C-025, report-3.md): after the pointer checks, each served board's button_check goes to the writer,
 // which writes it only when it changed or the last one is a day old (B3); boards are those with a list applied.
 //
+// Order (src/core/pass.js orderOf, quietUntil): each file is looked at in Drive just before its own copy, the most urgent
+// first; what was read is remembered over a restart (src/machine/known.js); when a list changes meanwhile, the pass stops
+// after the file in hand and starts again. While a game is on, big files no game needs soon wait for its end, and a held
+// file's next version is got ready beside it, to go in within a minute of the end.
+//
 // Updates (C-039, src/machine/update.js): each list read from Drive (applied, or the same bytes seen again) is timed
 // (updates.md I2's 24 hours) and kept in Updates/reads.json for the installer (written when a time moves 15 minutes or
 // the boards change); every copy under the copy lock is marked in Updates/copying.json, so the installer never stops a
@@ -47,6 +52,7 @@ const recentRule = require('../core/recent.js');
 const buttonRule = require('../core/buttons.js');
 const buttonStore = require('./buttons.js');
 const updateStore = require('./update.js');
+const knownStore = require('./known.js');
 
 const PASS_MS = 10 * 60 * 1000;
 const LIST_CHECK_MS = 60 * 1000;
@@ -95,6 +101,11 @@ function createPass({ dir, log = () => {}, now = () => Date.now(), loadSetup, lo
   const noSpaceJobs = new Set();
   // What keeps files from arriving now (src/core/pass.js troubleNow), and when a pass last looked at everything.
   let trouble = null, troubleSince = {}, checkedAtMs = null, driveGoneMs = null, driveTold = false;
+  let wakeAtMs = null;                    // when a file that waits for a game may go (start's one-minute timer looks)
+  let quietFiles = 0, quietOffMs = 0;     // big files waiting for a game to end, and his "Copy now" until then
+  const notStaged = new Set();            // next versions that couldn't be got ready: not tried again until they can go
+  let known = null;                       // known.json, read once
+  let staged = [];                        // the next versions got ready: { job, folder, savedName }
   // Why deliveries are paused (row C-023), for the tray and the window: RESTORED_DAMAGED while restored.json does not
   // read (his restores may be in it), RESTORE_PENDING while a restore record is not saved yet
   // (restored.pending.json, src/machine/copy.js), else null. Checked after each pass and each change to those files.
@@ -328,14 +339,15 @@ function createPass({ dir, log = () => {}, now = () => Date.now(), loadSetup, lo
 
   // The list's version is already in the job's folder (size and checksums): nothing to copy, so a game holding the
   // file doesn't stop its delivered report (row C-023 (c)).
-  async function alreadyThere(folder, p) {
+  // onlyKnown: never a read (a big file while a game is on).
+  async function alreadyThere(folder, p, onlyKnown = false) {
     try {
       const real = copy.inFolder(folder, p.savedAs);
       if (!real) return false;
       const st = await fs.promises.stat(real);
       if (st.size !== p.e.size) return false;
-      const h = await copy.hashes(real);
-      return h.md5 === p.e.md5 && (!p.e.sha256 || h.sha256 === p.e.sha256);
+      const h = onlyKnown ? await copy.knownHashes(real) : await copy.hashes(real);
+      return !!h && h.md5 === p.e.md5 && (!p.e.sha256 || h.sha256 === p.e.sha256);
     } catch { return false; }
   }
 
@@ -355,8 +367,9 @@ function createPass({ dir, log = () => {}, now = () => Date.now(), loadSetup, lo
         job: p.job, folder, savedName: p.savedAs, source: path.join(setup.root, ...p.e.drivePath.split('/')),
         expect: { size: p.e.size, md5: p.e.md5, sha256: p.e.sha256 }, courierDir: dir, nowMs,
         fileKey: p.e.fileKey, version: p.e.version, replacedVersion: await copy.replacedVersionOf(dir, p.job, folder, p.savedAs),
-        hooks: hooks.copy, stillGo: () => !heldNow(p),
+        hooks: hooks.copy, stillGo: () => !heldNow(p), keepNew: true,
       });
+      if (r.code === 'HELD') await noteStaged(p.job, folder, p.savedAs);   // its checked copy waits beside it
       if (r.ok) {
         try { await ondisk.recordOnDisk(dir, { job: p.job, savedName: p.savedAs, fileKey: p.e.fileKey, version: p.e.version, md5: p.e.md5, source: 'delivery' }); } catch { log('ONDISK_FAILED', jobIndex(p.job)); }
         if (rec) {
@@ -369,12 +382,53 @@ function createPass({ dir, log = () => {}, now = () => Date.now(), loadSetup, lo
     });
   }
 
+  // Its game is on: the next version is copied and checked beside the file (never touching it), so it goes in the moment
+  // the game ends. A copy that can't be made waits for the ordinary delivery, which says why.
+  async function getReady(setup, settings, p, nowMs) {
+    const k = [p.job, p.savedAs.toLowerCase(), p.e.size, p.e.md5].join('/');
+    if (notStaged.has(k)) return;
+    const folder = settings.jobs[p.job].folder;
+    await noteStaged(p.job, folder, p.savedAs);          // named before it is made, so a stop part way leaves nothing behind
+    const r = await exclusive(() => copy.deliver({ stage: true, job: p.job, folder, savedName: p.savedAs,
+      source: path.join(setup.root, ...p.e.drivePath.split('/')), expect: { size: p.e.size, md5: p.e.md5, sha256: p.e.sha256 },
+      courierDir: dir, nowMs, fileKey: p.e.fileKey, version: p.e.version, hooks: hooks.copy }));
+    if (!r.ok) { notStaged.add(k); log('NEXT_NOT_READY', jobIndex(p.job)); }
+  }
+
+  async function noteStaged(job, folder, savedName) {
+    if (staged.some(s => s.job === job && s.folder === folder && s.savedName === savedName)) return;
+    staged.push({ job, folder, savedName });
+    try { await knownStore.saveKnown(dir, staged); } catch { log('KNOWN_SAVE_FAILED'); }
+  }
+
+  // The copies got ready for files no list here names any more (keep: "<job>/<saved name>" of every listed one).
+  async function clearStaged(keep) {
+    const left = [];
+    let gone = 0;
+    for (const s of staged) {
+      if (keep.has(s.job + '/' + s.savedName.toLowerCase())) left.push(s);
+      else if (await exclusive(() => copy.dropStaged(s.folder, s.savedName))) gone++;
+      else left.push(s);
+    }
+    staged = left;
+    if (gone) { log('NEXT_CLEARED', gone); try { await knownStore.saveKnown(dir, staged); } catch { log('KNOWN_SAVE_FAILED'); } }
+  }
+
+  async function rememberKnown(mark) {
+    const m = knownStore.knownMark();
+    if (m !== mark) { try { await knownStore.saveKnown(dir, staged); } catch { log('KNOWN_SAVE_FAILED'); } }
+    return m;
+  }
+
   async function runOnce() {
     const nowMs = now();
     const { setup, problem: setupProblem } = getSetup();
     problemOnce(setupProblem);
     if (!setup) return { ran: false };
     if (!isValid) isValid = machine.makeListValidator();
+    if (!known) known = knownStore.loadKnown(dir).then(v => { staged = v; });
+    await known;
+    let mark = knownStore.knownMark();
     const w = writerFor(setupStore.leafOf(setup));
     const answers = [];
     const say = async promise => { const a = await promise; answers.push(a); return a; };
@@ -398,6 +452,8 @@ function createPass({ dir, log = () => {}, now = () => Date.now(), loadSetup, lo
     const waiting = {}, free = {};
     const counts = { delivered: 0, failed: 0, waiting: 0 };
     const outcomes = [], keep = new Set(), fails = [];
+    let cut = false, wake = null, quietNow = 0;
+    const wakeBy = t => { if (Number.isSafeInteger(t) && t > nowMs && (wake === null || t < wake)) wake = t; };
     if (problem) {
       // A settings file that doesn't read: nothing is copied or reported as untaken (it would say every job is off).
       log('PASS_NO_SETTINGS');
@@ -419,26 +475,39 @@ function createPass({ dir, log = () => {}, now = () => Date.now(), loadSetup, lo
           plans.push({ b, e, job, savedAs: got && got.savedAs, step: decide.beforeRead({ refused, job, jobState: st, restored: rec }, e) });
         }
       }
-      // Only the files this machine will copy are looked at in Drive (a video another job takes is never read).
-      for (const b of boards) {
-        const entries = {};
-        for (const p of plans) if (p.b === b && p.step.action === 'read') entries[p.e.fileKey] = b.entries[p.e.fileKey];
-        if (driveGone) { for (const p of plans) if (p.b === b && p.step.action === 'read') p.read = { status: 'waiting' }; continue; }
-        const r = await machine.checkEntries({ root: setup.root, applied: { doc: b.doc, entries }, tracker: trackers[b.boardKey] || {}, nowMs, hooks: hooks.observe });
-        trackers[b.boardKey] = core.pruneTracker(r.tracker, [b.doc]);
-        for (const p of plans) if (p.b === b && p.step.action === 'read') p.read = r.results[p.e.fileKey];
-      }
-
-      // Hard rule 1 across boards: one saved file in one job's folder that a game holds on any board is held for all.
       const nameKey = p => p.job + '/' + String(p.savedAs).toLowerCase();
-      for (const p of plans) if (p.step.action === 'read') p.step = decide.afterRead(p.read, p.b.doc, p.e, nowMs);
-      const held = new Set(plans.filter(p => p.step.action === 'wait' && p.step.held).map(nameKey));
-      for (const p of plans) if (p.step.action === 'deliver' && held.has(nameKey(p))) p.step = { action: 'wait', held: true };
       const groups = new Map();
       for (const p of plans) if (p.job) { const g = groups.get(nameKey(p)) || []; g.push(p); groups.set(nameKey(p), g); p.group = g; }
+      for (const b of boards) trackers[b.boardKey] = core.pruneTracker(trackers[b.boardKey] || {}, [b.doc]);
+      const docs = boards.map(b => b.doc);
+
+      // One file's look at Drive, just before its own copy: only the files this machine will copy (a video another job
+      // takes is never read), and not one whose folder already holds the right file.
+      const look = async p => {
+        if (driveGone) return { status: 'waiting' };
+        const tracker = trackers[p.b.boardKey];
+        const t = now();
+        if (await alreadyThere(settings.jobs[p.job].folder, p)) {
+          const r = core.syncStep(tracker, p.e, { kind: 'read', size: p.e.size, md5: p.e.md5, sha256: p.e.sha256 }, t);
+          trackers[p.b.boardKey] = r.tracker;
+          return r;
+        }
+        const r = await machine.checkEntries({ root: setup.root, applied: { doc: { files: [p.e] }, entries: { [p.e.fileKey]: p.b.entries[p.e.fileKey] } }, tracker, nowMs: t, hooks: hooks.observe });
+        trackers[p.b.boardKey] = r.tracker;
+        return r.results[p.e.fileKey];
+      };
+      // Hard rule 1 across boards: one saved file in one job's folder that a game holds on any board is held for all.
+      const stepOf = p => {
+        const s = decide.afterRead(p.read, p.b.doc, p.e, now());
+        return s.action === 'deliver' && heldNow(p) ? { action: 'wait', held: true } : s;
+      };
+      const quietOf = p => (nowMs < quietOffMs ? null : decide.quietUntil(docs, p.group.map(q => ({ list: q.b.doc, entry: q.e })), now()));
+      for (const p of plans) p.order = decide.orderOf(p.b.doc, p.e, nowMs);
+      plans.sort((a, b) => decide.byOrder(a.order, b.order));
 
       for (const p of plans) if (p.job && p.savedAs) keep.add(p.job + '/' + String(p.savedAs).toLowerCase());
       const done = new Map(), short = [];
+      let worked = false;
       const wait = job => { counts.waiting++; if (job) waiting[job] = (waiting[job] || 0) + 1; };
       for (const p of plans) {
         const delivery = { boardKey: p.b.boardKey, listSequence: p.b.doc.listSequence, fileKey: p.e.fileKey, version: p.e.version, job: p.job };
@@ -450,12 +519,27 @@ function createPass({ dir, log = () => {}, now = () => Date.now(), loadSetup, lo
           else if (code === 'SEVERAL_FILES' && jobOf(p.e)) fails.push({ job: jobOf(p.e), fileKey: p.e.fileKey, version: p.e.version, code });
           if (sendIt && w) await say(w.deliveryFailed(delivery, code));
         };
+        // Something newer asked for a look while this pass worked (a list changed, Check now): the rest waits for that
+        // pass, which starts at once with the most urgent file first. What is done is known, so nothing is redone.
+        if (again && worked) { cut = true; wait(p.job); continue; }
+        if (p.step.action === 'read') {
+          const until = quietOf(p);
+          if (until !== null && !(await alreadyThere(settings.jobs[p.job].folder, p, true))) { quietNow++; wakeBy(until); wait(p.job); continue; }
+          worked = true;
+          p.read = await look(p);
+          p.step = stepOf(p);
+          mark = await rememberKnown(mark);
+        }
         const step = p.step;
         if (step.action === 'fail') { await fail(step.code, step.send !== false); if (p.job) wait(p.job); continue; }
         if (step.action === 'wait') {
           if (step.held && p.job && await alreadyThere(settings.jobs[p.job].folder, p)) {
             if (w) await say(w.delivered({ ...delivery, size: p.e.size, md5: p.e.md5 }));
             continue;
+          }
+          if (step.held && p.job) {
+            for (const q of p.group) wakeBy(holdState(q.b.doc, q.e, now()).untilMs);
+            if (!himPaused && !himPausedAt(now()) && !restored.problem && !restored.pending.length) { await getReady(setup, settings, p, nowMs); mark = await rememberKnown(mark); }
           }
           wait(p.job);
           continue;
@@ -467,6 +551,8 @@ function createPass({ dir, log = () => {}, now = () => Date.now(), loadSetup, lo
           continue;
         }
         const r = step.action === 'keep_restored' ? { kept: true } : await deliverOne(setup, settings, p, done, nowMs);
+        mark = await rememberKnown(mark);
+        if (r.code === 'HELD') for (const q of p.group) wakeBy(holdState(q.b.doc, q.e, now()).untilMs);
         if (r.kept) {
           const d = await restoredDelivery(settings.jobs[p.job].folder, p, delivery);
           if (d && w) await say(w.delivered(d));
@@ -485,12 +571,17 @@ function createPass({ dir, log = () => {}, now = () => Date.now(), loadSetup, lo
       const totals = decide.noSpaceTotals(short);
       for (const job of jobs.JOB_IDS) {
         if (totals[job]) { noSpaceJobs.add(job); if (w) await say(w.noSpace({ job, ...totals[job] })); }
-        else if (noSpaceJobs.has(job)) { noSpaceJobs.delete(job); if (w) await say(w.noSpaceCleared(job)); }
+        else if (!cut && noSpaceJobs.has(job)) { noSpaceJobs.delete(job); if (w) await say(w.noSpaceCleared(job)); }
       }
       for (const s of states) {
         if (s.state !== 'ok') continue;
         try { free[s.job] = freeOf(settings.jobs[s.job].folder); } catch { /* not known */ }
       }
+      if (!cut) {
+        if (staged.length && boards.length === setup.boards.length) await clearStaged(keep);
+        quietFiles = quietNow;
+      }
+      wakeAtMs = wake;
       try { await buttonsStep(boards, settings, states, w, say, nowMs); } catch { log('BUTTONS_FAILED'); }
     }
     if (w) await say(w.courierHeartbeat(decide.heartbeat({ boards: setup.boards, applied, states, waiting, free, paused: himPaused })));
@@ -502,11 +593,13 @@ function createPass({ dir, log = () => {}, now = () => Date.now(), loadSetup, lo
       recentState = got.state;
       if (news.length) await recentStore.saveRecent(dir, got.state);
     } catch { log('RECENT_FAILED'); }
-    const t = decide.troubleNow({ driveGone, badLists, fails, since: troubleSince, nowMs });
-    if ((t.trouble && t.trouble.code) !== (trouble && trouble.code)) log(t.trouble ? 'TROUBLE_' + t.trouble.code.replace('DRIVE', 'SOURCE') : 'TROUBLE_OVER', t.trouble ? t.trouble.count : 0);
-    trouble = t.trouble;
-    troubleSince = t.since;
-    if (!driveGone) checkedAtMs = now();
+    if (!cut) {
+      const t = decide.troubleNow({ driveGone, badLists, fails, since: troubleSince, nowMs });
+      if ((t.trouble && t.trouble.code) !== (trouble && trouble.code)) log(t.trouble ? 'TROUBLE_' + t.trouble.code.replace('DRIVE', 'SOURCE') : 'TROUBLE_OVER', t.trouble ? t.trouble.count : 0);
+      trouble = t.trouble;
+      troubleSince = t.since;
+      if (!driveGone) checkedAtMs = now();
+    }
     // Said once in a pop-up when Drive stays away (at sign-in it often starts a little after the courier).
     const alert = driveGone && !driveTold && nowMs - driveGoneMs >= PASS_MS - LIST_CHECK_MS ? 'DRIVE_GONE' : null;
     if (alert) driveTold = true;
@@ -555,6 +648,8 @@ function createPass({ dir, log = () => {}, now = () => Date.now(), loadSetup, lo
     const first = trigger();
     timers.push(setTimer(() => { trigger(); }, PASS_MS));
     timers.push(setTimer(() => { listsChanged().then(c => { if (c) trigger(); }, () => {}); }, LIST_CHECK_MS));
+    // A game that kept files waiting has ended: they go within a minute, not at the next ordinary pass.
+    timers.push(setTimer(() => { if (wakeAtMs !== null && now() >= wakeAtMs) { wakeAtMs = null; trigger(); } }, LIST_CHECK_MS));
     for (const t of timers) if (t && t.unref) t.unref();
     listsChanged().catch(() => {});
     return first;
@@ -612,8 +707,15 @@ function createPass({ dir, log = () => {}, now = () => Date.now(), loadSetup, lo
   // copy lock (no Restore copies) and no pass starts until fn has ended. No copy marker: nothing copies while it runs.
   const forInstall = fn => quietly(fn, lock);
   const busy = () => !!running;
+  // His "Copy now": big files stop waiting for the games on now (never over an open file, never one a game holds).
+  function quietOff() {
+    quietOffMs = Math.max(0, ...Object.values(applied).flatMap(a => a.doc.windows).filter(w => Date.parse(w.start) <= now()).map(w => Date.parse(w.end)).filter(e => e > now()));
+    quietFiles = 0;
+    log('QUIET_OFF');
+    return trigger();
+  }
 
-  return { start, stop, trigger, runOnce, listsChanged, forgetWriter, withoutWriter, forInstall, forUpdate, busy, exclusive, notePending, recordRestored, dropPending, resetRestored,
+  return { start, stop, trigger, runOnce, listsChanged, forgetWriter, withoutWriter, forInstall, forUpdate, busy, quietOff, quietFiles: () => quietFiles, exclusive, notePending, recordRestored, dropPending, resetRestored,
     paused: () => pause, trouble: () => trouble, checkedAtMs: () => checkedAtMs, checkPause, buttons: () => buttonViews, buttonsLive, buttonsProblem: () => buttonsProblem, editButton, lists: () => Object.values(applied).map(a => a.doc),
     recent: async () => (recentState = await recentStore.loadRecent(dir)),
     lastDeliveryMs: () => (recentState ? recentRule.lastDeliveryMs(recentState) : null) };

@@ -203,7 +203,7 @@ test('pass (C-035): an untagged video tonight doesn\'t use copies any time, duri
   assert.equal(w.read('Walk-on other night.mov'), 'not tonight');
   assert.equal(w.read('Next week.mov'), 'next week');
   assert.ok(!fs.existsSync(path.join(w.hype, 'hype-opening.mp4')), 'tonight\'s file is held');
-  assert.deepEqual(w.writer.kinds('delivered').map(c => [c[1].fileKey, c[1].job]), [['EF9806', 'hype_videos'], ['EF9807', 'hype_videos']]);
+  assert.deepEqual(w.writer.kinds('delivered').map(c => [c[1].fileKey, c[1].job]), [['EF9807', 'hype_videos'], ['EF9806', 'hype_videos']], 'the smaller first');
   cleanLogs(w.log);
 });
 
@@ -305,7 +305,7 @@ test('pass: a game that starts while the pass copies holds what is left, checked
   assert.equal(w.read('hype-opening.mp4'), 'hype 1', 'the game started before the swap: not swapped');
   assert.equal(fs.readFileSync(path.join(w.logos, 'ROW.png'), 'utf8'), 'logo 1', 'the second file is held too');
   assert.deepEqual([r.delivered, r.waiting], [0, 2]);
-  assert.deepEqual(fs.readdirSync(w.hype).filter(n => n.includes('courier')), [], 'no temp file left');
+  assert.deepEqual(fs.readdirSync(w.hype).filter(n => n.includes('courier')), ['hype-opening.mp4.courier-new'], 'the checked copy waits beside it');
   assert.equal(w.writer.kinds('deliveryFailed').length, 0, 'held is waiting, not a failure');
 });
 
@@ -607,6 +607,124 @@ test('pass: refused, untaken, folder problems and Drive sync are reported by the
   cleanLogs(w.log);
 });
 
+// How many bytes of Drive's files a pass reads, by file.
+const reading = () => { const seen = []; return { seen, observe: { onChunk: n => { seen.push(n); } } }; };
+
+test('pass: each file is copied as soon as it is read, the one needed soonest first; a restart rereads nothing', async () => {
+  const order = [], r = reading();
+  const w = world({ hooks: { observe: r.observe, copy: { ...ROOM, beforeSwap: () => { order.push('swap ' + r.seen.length); } } } });
+  const file = (n, text, eventKeys, sendNow) => entry({ text, fileKey: 'EF000' + n, name: n + '.mp4', drivePath: 'Hype Videos/' + n + '.mp4', eventKeys, sendNow });
+  const buttons = es => es.map((e, i) => ({ ...e, button: { ...e.button, buttonKey: 'BB000' + (i + 1) } }));
+  w.list('BD0001', 12, buttons([file(1, 'no game', []), file(2, 'next week', ['EV0102']), file(3, 'tonight, a longer one', ['EV0101'])]),
+    [game('EV0101', NOW + 2 * HOUR, NOW + 5 * HOUR), game('EV0102', NOW + 100 * HOUR, NOW + 103 * HOUR)]);
+  await w.pass.runOnce();
+  assert.deepEqual(w.writer.kinds('delivered').map(c => c[1].fileKey), ['EF0003', 'EF0002', 'EF0001']);
+  assert.deepEqual(order, ['swap 1', 'swap 2', 'swap 3'], 'tonight\'s is in place before the next is read');
+  assert.equal(r.seen.length, 3);
+  // A new process on the same machine: both memories emptied, as a restart does.
+  require('../src/machine/boardlist.js').hashCache.clear();
+  require('../src/machine/copy.js').hashCache.clear();
+  let reads = 0;
+  const open = fs.promises.open;
+  fs.promises.open = (...a) => { if (/\.mp4$/.test(String(a[0]))) reads++; return open(...a); };
+  try { const again = await w.restart().runOnce(); assert.equal(again.delivered, 0); } finally { fs.promises.open = open; }
+  assert.equal(reads, 0, 'neither Drive\'s nor this machine\'s videos are read again');
+  assert.equal(w.writer.kinds('delivered').length, 6);
+  // A changed file is noticed: its times are part of what is remembered.
+  fs.writeFileSync(path.join(w.hype, '3.mp4'), 'tonight, a changed on');
+  await w.restart().runOnce();
+  assert.equal(w.read('3.mp4'), 'tonight, a longer one');
+  cleanLogs(w.log);
+});
+
+test('pass: a list that changes while a pass works goes first; what was done is not done again', async () => {
+  let w = null, swaps = 0;
+  const file = (n, eventKeys) => { const e = entry({ text: 'video ' + n, fileKey: 'EF000' + n, name: n + '.mp4', drivePath: 'Hype Videos/' + n + '.mp4', eventKeys }); e.button.buttonKey = 'BB000' + n; return e; };
+  w = world({ hooks: { copy: { ...ROOM, beforeSwap: () => {
+    if (++swaps === 1) { w.list('BD0001', 13, [file(1, []), file(2, []), file(3, ['EV0101'])], [game('EV0101', NOW + HOUR, NOW + 3 * HOUR)]); w.pass.trigger(); }
+  } } } });
+  w.list('BD0001', 12, [file(1, []), file(2, [])]);
+  await w.pass.trigger();
+  assert.deepEqual([...new Set(w.writer.kinds('delivered').map(c => c[1].fileKey))], ['EF0001', 'EF0003', 'EF0002']);
+  assert.equal(swaps, 3);
+  assert.equal(w.pass.trouble(), null);
+});
+
+test('pass: big files no game needs soon wait, unread, while a game is on; Copy now and the end of the game let them go', async () => {
+  const core = require('../src/core/pass.js');
+  const list = (windows, over) => ({ list: { windows }, entry: { size: core.BIG_BYTES + 1, eventKeys: [], sendNow: null, ...over } });
+  const on = game('EV0101', NOW - HOUR, NOW + HOUR), later = game('EV0102', NOW + 100 * HOUR, NOW + 103 * HOUR), soon = game('EV0103', NOW + 5 * HOUR, NOW + 7 * HOUR);
+  const q = u => core.quietUntil([u.list], [u], NOW);
+  assert.equal(q(list([on, later], { eventKeys: ['EV0102'] })), NOW + HOUR);
+  assert.equal(q(list([on])), NOW + HOUR);
+  assert.equal(q(list([later])), null, 'no game on');
+  assert.equal(q(list([on, soon], { eventKeys: ['EV0103'] })), null, 'needed tonight');
+  assert.equal(q(list([on], { size: 1000 })), null, 'small');
+  assert.equal(q(list([on], { sendNow: iso(NOW - MIN) })), null, 'his Send now');
+  // In a pass: a real file just over the size, made of nothing (a hole), so the test stays light.
+  const r = reading(), w = world({ hooks: { observe: { ...r.observe, isPlaceholder: () => false } } });
+  const text = Buffer.alloc(core.BIG_BYTES + 1);
+  const big = entry({ text, fileKey: 'EF0001', name: 'big.mp4', drivePath: 'Hype Videos/big.mp4', eventKeys: ['EV0102'] });
+  const small = entry({ text: 'small', fileKey: 'EF0002', name: 'small.mp4', drivePath: 'Hype Videos/small.mp4' });
+  small.button = { ...small.button, buttonKey: 'BB0004' };
+  w.list('BD0001', 12, [big, small], [on, later]);
+  const got = await w.pass.runOnce();
+  assert.deepEqual([got.delivered, got.waiting, w.pass.quietFiles()], [1, 1, 1]);
+  assert.equal(r.seen.length, 1, 'only the small one was read');
+  await w.pass.quietOff();
+  assert.ok(fs.existsSync(path.join(w.hype, 'big.mp4')));
+  assert.equal(w.pass.quietFiles(), 0);
+  cleanLogs(w.log);
+});
+
+test('pass: a held file\'s next version is got ready beside it and goes in when the game ends; one no list wants is cleared', async () => {
+  const w = world();
+  const win = [game('EV0101', NOW - HOUR, NOW + HOUR)], v = n => entry({ text: 'version ' + n, version: n, eventKeys: ['EV0101'] });
+  const next = path.join(w.hype, 'hype-opening.mp4.courier-new');
+  w.now = NOW - 2 * HOUR;
+  w.list('BD0001', 12, [v(1)], win);
+  await w.pass.runOnce();
+  w.now = NOW;
+  w.list('BD0001', 13, [v(2)], win);
+  let r = await w.pass.runOnce();
+  assert.deepEqual([r.delivered, r.waiting], [0, 1]);
+  assert.equal(w.read('hype-opening.mp4'), 'version 1');
+  assert.equal(fs.readFileSync(next, 'utf8'), 'version 2');
+  // A newer one replaces what was ready.
+  w.list('BD0001', 14, [v(3)], win);
+  await w.pass.runOnce();
+  assert.equal(fs.readFileSync(next, 'utf8'), 'version 3');
+  // The game ends: only the swap is left.
+  const timers = [];
+  const p = createPass({ dir: w.dir, log: w.log, now: () => w.now, loadSetup: () => ({ setup: w.setup, problem: null }), makeReports: () => w.writer,
+    hooks: { copy: { ...ROOM, freeBytes: () => 0 } }, setTimer: fn => { timers.push(fn); return timers.length; }, clearTimer: () => {} });
+  await p.start();
+  assert.equal(w.read('hype-opening.mp4'), 'version 1');
+  timers[2]();
+  assert.equal(p.busy(), false, 'the game is still on');
+  w.now = NOW + HOUR;
+  timers[2]();
+  assert.equal(p.busy(), true, 'a pass within a minute of the end');
+  await p.trigger();
+  assert.equal(w.read('hype-opening.mp4'), 'version 3', 'no room was needed: it was there already');
+  assert.ok(!fs.existsSync(next));
+  await p.stop();
+  // Got ready, then the file leaves the list: the copy goes; a file of his own with such a name stays.
+  const win2 = [game('EV0102', NOW + HOUR, NOW + 4 * HOUR)], v4 = { ...v(4), eventKeys: ['EV0102'], text: 'version 4', size: 9 };
+  w.now = NOW + 2 * HOUR;
+  w.list('BD0001', 15, [v4], win2);
+  const q = w.restart();
+  await q.runOnce();
+  assert.ok(fs.existsSync(next));
+  fs.writeFileSync(path.join(w.hype, 'mine.mp4.courier-new'), 'his');
+  w.list('BD0001', 16, [], win2);
+  await q.runOnce();
+  assert.ok(!fs.existsSync(next));
+  assert.ok(fs.existsSync(path.join(w.hype, 'mine.mp4.courier-new')));
+  assert.equal(w.read('hype-opening.mp4'), 'version 3');
+  cleanLogs(w.log);
+});
+
 test('pass: trouble says why files are not arriving, and ends when they do', async () => {
   const w = world();
   const e = entry({ text: 'one', fileKey: 'EF0001', name: 'a.mp4', drivePath: 'Hype Videos/a.mp4' });
@@ -737,10 +855,10 @@ test('pass: start runs a pass and sets the 10-minute and list-change timers; sto
   const p = createPass({ dir: w.dir, log: memLog(), now: () => NOW, loadSetup: () => ({ setup: w.setup, problem: null }), makeReports: () => fakeWriter(),
     hooks: { copy: ROOM }, onDone: r => done.push(r), setTimer: (fn, ms) => { set.push(ms); return ms; }, clearTimer: t => cleared.push(t) });
   await p.start();
-  assert.deepEqual(set, [10 * MIN, MIN]);
+  assert.deepEqual(set, [10 * MIN, MIN, MIN]);
   assert.equal(done[0].delivered, 1, 'the tray redraws after the pass');
   await p.stop();
-  assert.deepEqual(cleared.sort(), [MIN, 10 * MIN].sort());
+  assert.deepEqual(cleared.sort(), [MIN, MIN, 10 * MIN].sort());
 });
 
 test('setup: setup.json is checked whole; the leaf is From Engine/<installationId>', () => {

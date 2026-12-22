@@ -191,6 +191,7 @@ function jobsScreen(settings, settingsProblem, states, paused = null, more = {})
     status: st.colour === 'green' ? runningWords(more) : st.reason,
     colour: st.colour,
     checked: checkedWords(more),
+    quiet: more.quietFiles > 0 ? (more.quietFiles === 1 ? '1 big file waits' : more.quietFiles + ' big files wait') + ' until the game ends, so nothing slows the show.' : null,
     version: typeof more.version === 'string' ? more.version : null,
     paused: paused && PAUSE_WORDS[paused] ? { code: paused, words: PAUSE_WORDS[paused], button: PAUSE_BUTTON, explain: PAUSE_EXPLAIN } : null,
     driveNote: driveNote(more.root, more.platform),
