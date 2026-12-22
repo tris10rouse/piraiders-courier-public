@@ -9,9 +9,11 @@ report versions 2 and 3 stay byte for byte as they are.
 His words (chat, Dec 4, 2026): "I'm realizing I'm going to need to be able to push updates to the courier the same way I
 do for the NDI Engine." So this is the Engine's way (Scheduler `docs/engine/Q-079-engine-updates.md`, Engine
 `docs/design/RELEASE_PARTS.md`, both agreed Dec 4), with two differences: its own format names, so neither side can
-mistake one product's release or note for the other's, and the Scheduler reads this private repository's releases with a
-read-only GitHub key he makes once (his decision for the Engine, Engine Q-105, mark 2: "when the code goes private the
-Scheduler signs in with a GitHub key").
+mistake one product's release or note for the other's, and the courier's tag is checked against its manifest (U1).
+
+**Changed Dec 22, 2026 (where a release is read from, not a format):** the releases moved from the private repository to
+this public one, so the Scheduler needs no GitHub key. Engine Q-105's mark 2 asked for a key only while the code is
+private. Both formats, every fixture and what a courier machine reads in Drive are unchanged.
 
 Schemas: `release-manifest.schema.json` (`piraiders-courier-release/1`) and `update-note.schema.json`
 (`piraiders-courier-update/1`). Fixtures: `fixtures/updates/` (§ 6). The courier's reader is `src/core/update.js`.
@@ -21,22 +23,21 @@ Schemas: `release-manifest.schema.json` (`piraiders-courier-release/1`) and `upd
 - **U1.** The courier repository publishes each green build of `main` as a GitHub release (row C-038): not a draft, not
   a prerelease, marked latest, tagged `courier-<version>`. It carries `release-manifest.json` and each file under exactly
   its manifest `name`, and nothing else. The version is `<package.json version>-build.<first-parent commit count on
-  main>`, for example `0.1.0-build.42`, so a newer build always has the larger count. Recommended names (not required by
+  main>`, for example `0.1.0-build.42`, so a newer build always has the larger count. This repository's count started
+  again from 1, so its releases start at package version `0.2.0`: I5 puts every one above the private repository's
+  `0.1.0` builds. The package version never goes down. Recommended names (not required by
   the format): the build `piraiders-courier-<version>-win-x64.zip`, its parts `….zip.001`, `….zip.002`, ….
-- **How the Scheduler reads it.** The repository is private, so not through the web download links the Engine's
-  releases use. With his key (fine-grained, this one repository, Contents: read only), through GitHub's REST API:
-  `GET https://api.github.com/repos/example/piraiders-courier/releases/latest`; a release whose `tag_name` is not
-  `courier-` + its manifest's `version` is not this job's and is not copied. Each file is the release asset of exactly
-  that `name`, fetched in two steps:
-  1. `GET https://api.github.com/repos/example/piraiders-courier/releases/assets/<asset id>` with
-     `Accept: application/octet-stream`, the key in `Authorization`, and `followRedirects: false`. The answer is a
-     redirect (302) to a short-lived signed download link in its `Location` header.
-  2. That `Location` is fetched only if it is `https://` on one of GitHub's download hosts,
-     `objects.githubusercontent.com` or `release-assets.githubusercontent.com` (anything else: the copy is dropped, one
-     plain line on the row), and **with no `Authorization` header**.
-- **The key** is sent only to `api.github.com`. It is stored server-side only (Script Properties); it never reaches the
-  page, a log, the Sheet, the Change Log or the preview. The signed download link is never logged or stored either (it
-  is used once, at once). A key that fails gives the row one plain line, never the key or GitHub's answer.
+- **How the Scheduler reads it.** Through the public web download links, with no login, key or `Authorization` header.
+  Redirects are followed one at a time, so each is checked before it is fetched:
+  1. `GET https://github.com/<owner>/piraiders-courier-public/releases/latest/download/release-manifest.json` answers with
+     a redirect to `https://github.com/<owner>/piraiders-courier-public/releases/download/<tag>/release-manifest.json`.
+     That is where the release's tag comes from. A release whose tag is not `courier-` + its manifest's `version` is not
+     this job's and is not copied. A 404 means nothing is published yet.
+  2. Every file of that run is then asked for under that same `<tag>`, never under `latest` again, so the parts of two
+     releases never mix.
+  3. The file itself comes from a short-lived signed link, fetched only if it is `https://` on one of GitHub's download
+     hosts, `objects.githubusercontent.com` or `release-assets.githubusercontent.com` (anything else: the copy is
+     dropped, one plain line on the row). The signed link is never logged or stored.
 - **Mid-copy.** If a newer release replaces this one while the Scheduler copies, a file's download fails or its SHA-256
   differs; the copy is dropped and the manifest read again (as Q-079 § 1).
 - **Never backwards (U1a).** `/releases/latest` is the newest release by date, so CI finishing out of order could serve an
@@ -258,8 +259,8 @@ build numbers as numbers).
   Engine rows, with the same known limit: a version that went back leaves the mark set (I6, Known limits).
 - **Packs:** always the full parts for the courier, never a note of kind `pack`, whatever the manifest holds (U2).
 - **Never backwards:** U1a (no copy, note or folder for a version lower than the newest copied or noted).
-- **The key:** U1's two-step fetch and its handling, exactly (followRedirects false, the `Location` host check, no
-  `Authorization` on the second fetch, nothing of the key or the link logged or stored outside Script Properties).
+- **The download:** U1's steps, exactly (followRedirects false, the tag, the `Location` host check, nothing of the signed
+  link logged or stored).
 - **The row's version** from the newest applied report's `engineVersion` (U6), worded as Q-079 § 5.
 - **Its suite** reads every `fixtures/updates/` case with its own reader: each manifest's `valid`, and each note signed as
   `context.json` says.

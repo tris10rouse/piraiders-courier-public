@@ -179,9 +179,9 @@ test('updates: versions are ordered as numbers, X, Y, Z, then the build number (
   for (const s of order.concat(['1.0.0', '01.2.3-build.1', '0.1.0-build.042', '0.1.0-build.0'])) assert.equal(up.VERSION_RE.test(s), v.test(s), s);
 });
 
-test('updates: the contract settles the review points (U1 key and redirect, never backwards, holds, packs)', () => {
+test('updates: the contract settles the review points (U1 tag and redirect, never backwards, holds, packs)', () => {
   const t = fs.readFileSync(path.join(ref.CONTRACT, 'updates.md'), 'utf8').replace(/\s+/g, ' ');
-  for (const s of ['followRedirects: false', 'objects.githubusercontent.com', 'release-assets.githubusercontent.com', 'never logged or stored',
+  for (const s of ['followRedirects false', 'with no login, key or `Authorization` header', 'under that same `<tag>`', 'objects.githubusercontent.com', 'release-assets.githubusercontent.com', 'never logged or stored',
     'lower than the newest it has already copied', 'publishing a higher version', 'always copies the full parts',
     'within the last 24 hours', '60 minutes after', 'including after going back', 'engineParseStrict', 'case-sensitive'])
     assert.ok(t.includes(s), s);

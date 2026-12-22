@@ -1,6 +1,6 @@
 {
   "name": "piraiders-courier",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "description": "Copies the files the PiRaiders Scheduler publishes for each board onto the machines that play them, and reports back.",
   "license": "UNLICENSED",

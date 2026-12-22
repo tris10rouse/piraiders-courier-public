@@ -159,6 +159,12 @@ test('publish: the newest 5 of this job\'s releases are kept; never another\'s',
   assert.throws(() => publish.releasesToRemove(null), /PUBLISH_INPUT_INVALID/);
 });
 
+test('publish: this repository\'s first builds are newer than every build of the private repository', () => {
+  // Its commit count started again, so only the package version puts them above 0.1.0-build.N (I5).
+  const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')).version;
+  assert.equal(up.isNewer(publish.releaseVersion(pkg, 1), '0.1.0-build.999999999'), true);
+});
+
 test('publish: the version is the package version and the first-parent count of main, as M2 writes it', () => {
   const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')).version;
   const version = publish.releaseVersion(pkg, 42);
@@ -198,9 +204,8 @@ test('publish: the expected workflows are exactly those that run on every main p
   assert.deepEqual([...publish.EXPECTED_CHECKS].sort(), os.map(o => 'check (' + o + ')').sort());
 });
 
-test('publish: only the inactive reference workflow describes the private release steps', () => {
-  const wf = fs.readFileSync(path.join(ROOT, 'docs/deployment/publish.yml.example'), 'utf8').replace(/\r\n/g, '\n');
-  assert.ok(!fs.existsSync(path.join(ROOT, publish.PUBLISH_WORKFLOW)));
+test('publish: the publishing workflow is active, runs after the check and only its release job can write', () => {
+  const wf = workflowText(path.basename(publish.PUBLISH_WORKFLOW));
   const active = workflowText('check.yml');
   assert.match(active, /^name: check$/m);
   assert.match(active, /^permissions:\n  contents: read$/m);
