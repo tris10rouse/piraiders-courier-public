@@ -43,7 +43,8 @@ test('quick is opt-in, combines primary tests and falls back on unrelated change
   assert.equal(choose([hold]).kind, 'full');
   assert.deepEqual(choose([hold, 'tests/hold.test.js', 'src/machine/copy.js', 'src/core/update.js'], true),
     {kind:'focused', tests:['copy', 'hold', 'updates']});
-  for (const other of ['src/core/new.js','src/machine/update.js','src/machine/keystore.js','tools/pr.cjs',
+  assert.deepEqual(choose(['src/app/window.js', 'src/machine/update.js'], true), {kind:'focused', tests:['self_update', 'tray']});
+  for (const other of ['src/core/new.js','src/machine/keystore.js','tools/pr.cjs',
     'packaging/build.js','package.json','src/core/contract/a.json']) {
     assert.equal(choose([hold, other], true).kind, 'full', other);
   }

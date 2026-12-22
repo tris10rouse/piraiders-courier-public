@@ -10,7 +10,7 @@ This repository develops, checks and releases the courier. Courier handles media
 
 ## How a release happens
 
-Passing checks are the only gate. Merging to `main` is a release:
+Passing checks are the only gate. Merging to `main` is a release when it changes something the package holds. A merge of only notes, tests or tools publishes nothing (`PUBLISH_NOTHING_NEW`), so no machine restarts for it:
 
 1. `check` passes on Linux and Windows for the push to `main`.
 2. `.github/workflows/publish.yml` asks `tools/release.js decide` whether that commit is still main's head, fully checked and not published yet. It builds on Windows without a write token, makes a draft release, reads the parts and manifest back, then publishes it as the latest release, tagged `courier-<version>`. The newest five are kept.

@@ -16,6 +16,7 @@ const { execFileSync } = require('child_process');
 const publish = require('./lib/release_publish.js');
 const parts = require('./lib/release_parts.js');
 const up = require('../src/core/update.js');
+const { APP_PARTS } = require('../packaging/build.js');
 
 const ROOT = path.resolve(__dirname, '..');
 const REPO = /^[\w.-]+\/[\w.-]+$/;
@@ -66,6 +67,13 @@ function git(args, cwd = ROOT) {
   return execFileSync('git', args, { cwd, stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 16 * 1024 * 1024 }).toString();
 }
 
+// Whether anything the package holds (packaging/build.js APP_PARTS) differs between the newest release's commit and
+// this one. When that can't be told, yes: a build too many is safer than a fix never sent.
+function shippedChanged(from, sha, root, run) {
+  if (!from) return true;
+  try { return run(['diff', '--name-only', '--no-renames', from, sha, '--', ...APP_PARTS], root).trim() !== ''; } catch { return true; }
+}
+
 // Everything the decision reads from git is read at the commit itself, never from the working tree; a shallow
 // checkout (its commit count would be wrong) is refused.
 function decide(args, { api = ghApi, root = ROOT, run = git } = {}) {
@@ -80,7 +88,8 @@ function decide(args, { api = ghApi, root = ROOT, run = git } = {}) {
   if (!first.publish) return { line: first.code, exit: 2 };
   const version = publish.releaseVersion(JSON.parse(run(['show', sha + ':package.json'], root)).version, buildCount);
   const tag = publish.releaseTag(version);
-  const result = publish.publishDecision({ ...inputs, event, buildCount, agreed, tagExists: tagExists({ repo, tag, api }) });
+  const result = publish.publishDecision({ ...inputs, event, buildCount, agreed, tagExists: tagExists({ repo, tag, api }),
+    shipped: shippedChanged(publish.newestReleaseCommit(inputs.releases), sha, root, run) });
   if (!result.publish) return { line: result.code, exit: 2 };
   return { line: 'PUBLISH_GO version=' + version + ' tag=' + tag, exit: 0 };
 }

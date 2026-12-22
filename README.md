@@ -6,7 +6,7 @@ Courier copies broadcast media from a shared folder to Windows playback machines
 
 Use Node 22.23.5 and run `npm run check`. The repository includes the pinned runtime dependencies in `vendor/`. The check runs the application tests and verifies the Engine pins and sample media lists. Some Windows cases skip on Linux.
 
-For product changes and pushes to main, the read-only GitHub workflow runs the same checks on Linux and Windows. Windows also builds an isolated package, splits the ZIP and verifies its manifest. Each green push to main is then published as a release. See [Deployment](DEPLOYMENT.md).
+For product changes and pushes to main, the read-only GitHub workflow runs the same checks on Linux and Windows. Windows also builds an isolated package, splits the ZIP and verifies its manifest. A green push to main that changes the app is then published as a release. See [Deployment](DEPLOYMENT.md).
 
 ## Short development loop
 

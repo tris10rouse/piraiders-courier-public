@@ -26,6 +26,16 @@ for (const name of ['boardlist', 'buttons', 'copy', 'hold', 'jobs', 'pass', 'rec
 for (const name of ['boardlist', 'buttons', 'copy', 'pass', 'recent', 'reports', 'setup'])
   primary.set('src/machine/' + name + '.js', name);
 primary.set('src/core/update.js', 'updates');
+primary.set('src/machine/update.js', 'self_update');
+primary.set('src/machine/guided.js', 'setup');
+primary.set('src/machine/pause.js', 'recent');
+primary.set('src/machine/ondisk.js', 'pass');
+primary.set('src/app/ui.js', 'tray');
+primary.set('src/app/window.js', 'tray');
+primary.set('src/app/worker.js', 'package');
+primary.set('packaging/install.js', 'installer');
+primary.set('tools/release.js', 'publish');
+primary.set('tools/lib/release_publish.js', 'publish');
 
 function choose(files, quick = false) {
   const names = new Set();
