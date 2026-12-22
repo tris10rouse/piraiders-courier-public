@@ -1,7 +1,8 @@
 'use strict';
 // C-039: the installer's update mode with real processes: the version before kept, going back by itself, and an update cut
 // off part way. Apart from self_update.test.js because each test installs and starts a courier in its own made-up
-// profile; they wait far more than they work, so they run at the same time. Everything here is made up.
+// profile; they wait far more than they work, so they run at the same time (two at once on Windows, where each copies a
+// whole Node and more would starve the couriers they time). Everything here is made up.
 const { test, describe } = require('node:test'), assert = require('node:assert/strict');
 const fs = require('fs'), os = require('os'), path = require('path'), crypto = require('crypto'), cp = require('child_process');
 const updater = require('../src/machine/update.js');
@@ -74,14 +75,14 @@ async function ready(dir, program, { safe = false, atMs = Date.now() } = {}) {
 const NO_COPY = { copy: () => { throw new Error('the installer must not copy: program.new is prepared'); },
   rename: (a, b) => fs.renameSync(a, b), rm: p => fs.rmSync(p, { recursive: true, force: true }), shortcut: (l, s, p) => require('../packaging/shortcut.js').write(l, s, p) };
 
-describe('installer', { concurrency: true }, () => {
+describe('installer', { concurrency: WIN ? 2 : true }, () => {
 
 test('update: the new version starts and stays up, the version before is kept; one that never starts goes back by itself', { timeout: 300000 }, async () => {
   const { base, env, dir } = profile('cup-');
   const a = pkg(base, '0.1.0-build.1', 'a'), b = pkg(base, '0.1.0-build.2', 'b'), c = broken(pkg(base, '0.1.0-build.3', 'c'));
   assert.deepEqual(await installer.install({ program: a, env }), { ok: true, code: 'INSTALLED_AND_STARTED' });
   assert.ok(await waitFor(() => { const h = updater.readHeartbeat(dir); return h && h.version === '0.1.0-build.1'; }), 'the first worker beats');
-  const s1 = await instance.ask(dir, 'status');
+  const s1 = await waitFor(() => instance.ask(dir, 'status'));   // a busy machine can miss one ask
   fs.writeFileSync(path.join(dir, 'settings.json.keep'), 'his');   // anything of his outside program/ is never touched
 
   // B starts and stays up: installed with nothing copied by the installer (program.new prepared), A kept.
