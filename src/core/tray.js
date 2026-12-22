@@ -62,9 +62,10 @@ const MENU = Object.freeze([
   { id: 'practice', label: 'Practice run' },
   { id: 'pause', label: 'Pause until tomorrow' },
   { id: 'restore', label: 'Restore a previous version…' },
+  { id: 'cleanup', label: 'Clear out old files…' },
   { id: 'recent', label: 'Recent deliveries' },
 ]);
-const READY = Object.freeze(['check', 'jobs', 'buttons', 'practice', 'pause', 'restore', 'recent']);
+const READY = Object.freeze(['check', 'jobs', 'buttons', 'practice', 'pause', 'restore', 'cleanup', 'recent']);
 // Pause until tomorrow (row C-021): the menu item says how to undo it while it holds.
 const RESUME_LABEL = 'Resume deliveries now';
 const MENU_IDS = Object.freeze(MENU.map(m => m.id));
@@ -173,6 +174,27 @@ const driveNote = (root, platform) => (jobs.driveSetting(root, platform) === 'mi
 function checkedWords(more) {
   if (more.checking) return 'Checking now…';
   return Number.isSafeInteger(more.checkedAtMs) ? 'Last checked ' + clockWords(more.checkedAtMs, more.nowMs) : null;
+}
+
+// Clear out old files… (src/machine/cleanup.js): the screen, and what a press answers.
+const CLEAN_WHY = Object.freeze({
+  SETTINGS: 'The courier’s settings need attention first.',
+  LISTS_OLD: 'The courier needs an up-to-date list for every playback system here before it can say what is old. Check that Google Drive is running, then press Check now.',
+  GAME_ON: 'A game is on. Come back when it has ended.',
+  NOT_KNOWN: 'The courier can’t tell which files are still wanted right now. Open Jobs and folders for the reason.',
+  INTERNAL_ERROR: 'Something went wrong. Press Check now, then try again.',
+});
+const sizeWords = n => (n >= 1e9 ? (n / 1e9).toFixed(1) + ' GB' : n >= 1e6 ? Math.round(n / 1e6) + ' MB' : Math.max(1, Math.round(n / 1e3)) + ' KB');
+function cleanScreen(settings, got) {
+  return { machine: machineName(settings && settings.machineType), why: got.code ? CLEAN_WHY[got.code] || CLEAN_WHY.INTERNAL_ERROR : null, more: got.more,
+    files: got.files.map(f => ({ id: f.id, savedName: f.savedName, job: jobName(f.job), bytes: f.size, size: sizeWords(f.size), datedMs: Math.round(f.mtimeMs) })) };
+}
+function cleanWords(r) {
+  if (r.code) return 'Nothing was deleted. ' + (CLEAN_WHY[r.code] || CLEAN_WHY.INTERNAL_ERROR);
+  const files = n => n + (n === 1 ? ' file' : ' files');
+  return [r.removed ? 'Deleted ' + files(r.removed) + ' (' + sizeWords(r.bytes) + ').' : 'Nothing was deleted.',
+    r.open ? files(r.open) + ' stayed: open or playing right now.' : '',
+    r.kept ? files(r.kept) + ' stayed: changed or needed again since the list was shown.' : ''].filter(Boolean).join(' ');
 }
 
 // What Check now answers, when the check brought nothing of its own to say. last: what the pass returned.
@@ -368,6 +390,6 @@ module.exports = {
   PAUSE_WORDS, PAUSE_BUTTON, PAUSE_EXPLAIN, RESET_WORDS,
   buttonsScreen, buttonWords, BUTTON_WORDS, CHECK_WORDS, SYNC_WORDS, BUTTONS_PROBLEM_WORDS, BUTTON_JOB_IDS,
   restoreScreen, restoreBlock, versionCheck, restoreWords, RESTORE_WORDS, RESTORE_WHY, GAME_ON_WORDS,
-  trayState, trayView, jobsScreen, troubleWords, TROUBLE_WORDS, checkedWords, checkWords, driveNote, DRIVE_WORDS, machineName, jobName, clip,
+  trayState, trayView, jobsScreen, troubleWords, TROUBLE_WORDS, checkedWords, checkWords, cleanScreen, cleanWords, driveNote, DRIVE_WORDS, machineName, jobName, clip,
   MENU, MENU_IDS, SCREEN_IDS, READY, MACHINE_NAMES, PROBLEM_WORDS, JOB_HINTS, STATE_WORDS, TIP_MAX, TITLE,
 };

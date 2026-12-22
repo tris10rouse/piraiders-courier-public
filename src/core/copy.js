@@ -103,6 +103,16 @@ function datePrevious(index, list) {
   return { ...index, records };
 }
 
+// A kept version whose file no list names any more has no next event to wait for: it stays UNLISTED_DAYS, then goes.
+// docs: every list this machine serves (the caller has them all). Records already dated keep their date.
+const UNLISTED_DAYS = 30;
+function dateUnlisted(index, docs, nowMs) {
+  const listed = new Set(docs.flatMap(d => (d.files || []).map(f => f.fileKey)));
+  const records = index.records.map(r => (r.clearAfterMs !== null || r.fileKey === null || listed.has(r.fileKey) ? r
+    : { ...r, clearAfterMs: nowMs + UNLISTED_DAYS * 24 * 60 * 60 * 1000 }));
+  return { ...index, records };
+}
+
 // A school year as board-list.md writes it ("2026-2027"); anything else (missing, null, malformed) is no year at all.
 const YEAR_RE = /^\d{4}-\d{4}$/;
 const goodSchoolYear = y => typeof y === 'string' && YEAR_RE.test(y);
@@ -142,5 +152,5 @@ function safeName(n) {
 module.exports = {
   TEMP_SUFFIX, OLD_SUFFIX, INDEX_VERSION,
   neededBytes, jobNeededBytes, hasRoom, tempName, oldName, previousDay, previousName,
-  emptyIndex, checkIndex, goodRel, datePrevious, previousToClear, goodSchoolYear, nextSchoolYear, safeName,
+  emptyIndex, checkIndex, goodRel, datePrevious, dateUnlisted, UNLISTED_DAYS, previousToClear, goodSchoolYear, nextSchoolYear, safeName,
 };

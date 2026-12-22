@@ -12,6 +12,7 @@ const setupWords = require('../core/setup.js');
 
 const PAGE = path.join(__dirname, 'ui', 'window.html');
 const MAX_BODY = 1024;
+const MAX_IDS_BODY = 32 * 1024;   // Clear out old files…: up to 500 ticked ids
 
 // What the picker gave must be a folder on this machine that the settings file accepts (jobs.js: at most 400
 // characters, no network location).
@@ -61,11 +62,11 @@ function windowServer({ platform = process.platform, store, guide = null, pickFo
     res.end(text);
   }
 
-  function readBody(req) {
+  function readBody(req, max = MAX_BODY) {
     return new Promise(resolve => {
       let buf = '', over = false;
       req.setEncoding('utf8');
-      req.on('data', d => { buf += d; if (buf.length > MAX_BODY) { over = true; req.destroy(); } });
+      req.on('data', d => { buf += d; if (buf.length > max) { over = true; req.destroy(); } });
       req.on('end', () => {
         if (over) return resolve(null);
         try { resolve(JSON.parse(buf || '{}')); } catch { resolve(null); }
@@ -87,6 +88,11 @@ function windowServer({ platform = process.platform, store, guide = null, pickFo
   const refused = (res, code) => { log('CHANGE_REFUSED'); return send(res, 409, { ok: false, code, screen: screen() }); };
 
   const lists = () => { try { return (store.lists && store.lists()) || []; } catch { return []; } };
+  async function cleanScreen() {
+    let got;
+    try { got = await store.oldFiles(); } catch { got = { code: 'INTERNAL_ERROR', files: [], more: 0 }; }
+    return tray.cleanScreen(store.load().settings, got);
+  }
   async function restoreScreen() {
     const { settings, problem } = store.load();
     return tray.restoreScreen(settings, problem, await store.previous(), lists(), now());
@@ -213,9 +219,18 @@ function windowServer({ platform = process.platform, store, guide = null, pickFo
     if (req.method === 'GET' && route === 'api/buttons' && store.buttons) return send(res, 200, { ok: true, screen: await buttonsScreen() });
     if (req.method === 'GET' && route === 'api/setup' && guide) return send(res, 200, { ok: true, screen: await guide.screen() });
     if (req.method === 'GET' && route === 'api/practice' && guide) return send(res, 200, { ok: true, screen: await guide.practice() });
+    if (req.method === 'GET' && route === 'api/cleanup' && store.oldFiles) return send(res, 200, { ok: true, screen: await cleanScreen() });
     if (req.method !== 'POST') return send(res, 404, { ok: false, code: 'NOT_FOUND' });
     if (req.headers.origin !== base() || !/^application\/json\b/.test(req.headers['content-type'] || '')) {
       return send(res, 403, { ok: false, code: 'FORBIDDEN' });
+    }
+    if (route === 'api/cleanup/delete' && store.clearOut) {
+      const body = await readBody(req, MAX_IDS_BODY);
+      const ids = body && body.ids;
+      if (!Array.isArray(ids) || !ids.length || ids.length > 500 || !ids.every(x => typeof x === 'string' && /^[0-9a-f]{24}$/.test(x))) return send(res, 400, { ok: false, code: 'BAD_REQUEST' });
+      let r;
+      try { r = await store.clearOut(ids); } catch { r = { code: 'INTERNAL_ERROR', removed: 0, bytes: 0, open: 0, kept: 0 }; }
+      return send(res, 200, { ok: r.removed > 0 && !r.code, words: tray.cleanWords(r), screen: await cleanScreen() });
     }
     if (route === 'api/check' && checkNow) {
       await readBody(req);

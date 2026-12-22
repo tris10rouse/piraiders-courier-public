@@ -174,7 +174,10 @@ test('ui: Pause until tomorrow from the tray, then resume; pop-ups go to the tra
   await recentStore.saveRecent(dir, r.state);
   const opened = [];
   let resumed = 0, checks = 0, quietOff = 0;
-  const ui = startUi({ dir, log, now: () => local(21), resume: () => resumed++, quietOff: async () => { quietOff++; }, checkNow: async () => { checks++; return { ran: true, waiting: 0, news: [] }; }, opener: url => { opened.push(url); return true; },
+  const cleared = [];
+  const ui = startUi({ dir, log, now: () => local(21), resume: () => resumed++, quietOff: async () => { quietOff++; },
+    oldFiles: async () => ({ code: null, more: 0, files: [{ id: 'ab'.repeat(12), job: 'hype_videos', savedName: 'old.mp4', size: 3.1e9, mtimeMs: 1 }] }),
+    clearOut: async ids => { cleared.push(ids); return { code: null, removed: 1, bytes: 3.1e9, open: 2, kept: 0 }; }, checkNow: async () => { checks++; return { ran: true, waiting: 0, news: [] }; }, opener: url => { opened.push(url); return true; },
     trayCommand: { file: process.execPath, args: [FAKE, record, 'pause', '-'] } });
   await ui.start();
   try {
@@ -206,6 +209,15 @@ test('ui: Pause until tomorrow from the tray, then resume; pop-ups go to the tra
     assert.ok(await waitFor(() => checks === 2));
     assert.equal((await req(port, 'POST', `/${key}/api/quiet/off`, { origin: `http://127.0.0.1:${port}`, body: {} })).json.ok, true);
     assert.equal(quietOff, 1);
+    // Clear out old files: only ids of the right shape, and only the ones sent.
+    const id = 'ab'.repeat(12), at = `/${key}/api/cleanup`, origin = `http://127.0.0.1:${port}`;
+    const old = await req(port, 'GET', at);
+    assert.deepEqual([old.json.screen.files[0].size, old.json.screen.files[0].job], ['3.1 GB', 'Videos']);
+    for (const ids of [undefined, [], ['../x'], Array(501).fill(id)]) assert.equal((await req(port, 'POST', at + '/delete', { origin, body: { ids } })).status, 400);
+    assert.deepEqual(cleared, []);
+    const gone = await req(port, 'POST', at + '/delete', { origin, body: { ids: Array(500).fill(id) } });
+    assert.equal(gone.json.words, 'Deleted 1 file (3.1 GB). 2 files stayed: open or playing right now.');
+    assert.equal(cleared[0].length, 500);
     const got = await req(port, 'GET', `/${key}/api/recent`);
     assert.equal(got.json.screen.machine, 'Arena laptop');
     assert.deepEqual(got.json.screen.items.map(i => [i.label, i.words]), [['Girls Basketball Hype', 'Delivered (3.1 GB)']]);

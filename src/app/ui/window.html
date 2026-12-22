@@ -95,7 +95,7 @@
 <script>
 'use strict';
 const api = location.pathname.replace(/\/?$/, '/') + 'api/';
-const SCREENS = { jobs: 'Jobs', buttons: 'Buttons', practice: 'Practice run', restore: 'Restore', recent: 'Recent deliveries' };
+const SCREENS = { jobs: 'Jobs', buttons: 'Buttons', practice: 'Practice run', restore: 'Restore', cleanup: 'Clear out old files', recent: 'Recent deliveries' };
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
 let busy = false;
 
@@ -240,6 +240,54 @@ async function restoreOne(j, v, button) {
     const r = await call('restore/' + v.id, { check: v.check });
     if (r.screen) drawRestore(r.screen, { ok: r.ok, words: r.words });
     if (r.ok) flashSaved();
+  } catch (e) {
+    document.getElementById('main').prepend(el('p', 'problem', 'The courier didn’t answer. Open it again from the tray icon.'));
+  } finally { busy = false; }
+}
+
+// Clear out old files: what the courier delivered and no list wants any more. Nothing is ticked for him, and nothing
+// goes until he ticks, presses and confirms.
+function drawCleanup(sc, said) {
+  document.getElementById('title').textContent = 'PiRaiders Courier · ' + sc.machine + ' · Clear out old files';
+  const main = document.getElementById('main');
+  main.replaceChildren();
+  if (said) main.append(el('p', 'said ' + (said.ok ? 'ok' : 'bad'), said.words));
+  if (sc.why) { main.append(el('p', 'status', sc.why)); return; }
+  if (!sc.files.length) { main.append(el('p', 'status', 'Nothing to clear out. Every file the courier delivered here is still wanted.')); return; }
+  main.append(el('p', 'note', 'The courier put these files here, and nothing on the Scheduler’s list for the coming week uses them. A file for a later game can show here too. Tick the ones to delete. If the Scheduler lists one again, the courier copies it again from Google Drive.'));
+  const boxes = [], bar = el('div', 'status'), go = el('button', null, ''), all = el('button', null, 'Tick all');
+  const picked = () => sc.files.filter((f, i) => boxes[i].checked);
+  const sum = fs => { const n = fs.reduce((t, f) => t + f.bytes, 0); return n >= 1e9 ? (n / 1e9).toFixed(1) + ' GB' : n >= 1e6 ? Math.round(n / 1e6) + ' MB' : Math.max(1, Math.round(n / 1e3)) + ' KB'; };
+  const count = () => { const p = picked(); go.disabled = !p.length; go.textContent = p.length ? 'Delete ' + p.length + (p.length === 1 ? ' file (' : ' files (') + sum(p) + ')…' : 'Delete…'; };
+  all.addEventListener('click', () => { const on = picked().length < boxes.length; for (const b of boxes) b.checked = on; count(); });
+  go.addEventListener('click', () => clearOut(picked(), sum(picked()), go));
+  bar.append(all, go);
+  main.append(bar);
+  const list = el('div', 'job');
+  list.style.display = 'block';
+  for (const f of sc.files) {
+    const row = el('label', 'version'), what = el('div'), box = el('input');
+    box.type = 'checkbox';
+    box.addEventListener('change', count);
+    boxes.push(box);
+    what.style.flex = '1';
+    what.append(el('div', 'vname', f.savedName), el('div', 'vday', f.job + ' · file dated ' + dayOf(f.datedMs)));
+    row.append(box, what, el('div', 'vday', f.size));
+    list.append(row);
+  }
+  main.append(list);
+  if (sc.more) main.append(el('p', 'note', sc.more + ' more show once these are gone.'));
+  count();
+}
+
+async function clearOut(files, size, button) {
+  if (busy || !files.length) return;
+  if (!confirm('Delete ' + (files.length === 1 ? '“' + files[0].savedName + '”' : files.length + ' files') + ' (' + size + ') from this computer?\n\nThis can’t be undone here.')) return;
+  busy = true;
+  button.disabled = true;
+  try {
+    const r = await call('cleanup/delete', { ids: files.map(f => f.id) });
+    if (r.screen) drawCleanup(r.screen, { ok: r.ok, words: r.words });
   } catch (e) {
     document.getElementById('main').prepend(el('p', 'problem', 'The courier didn’t answer. Open it again from the tray icon.'));
   } finally { busy = false; }
@@ -606,6 +654,14 @@ async function show() {
   const id = location.hash.slice(1) || 'jobs';
   if (id === 'restore') {
     try { const r = await call('restore'); drawRestore(r.screen); } catch (e) {
+      document.getElementById('main').replaceChildren(el('p', 'problem', 'The courier didn’t answer. Open it again from the tray icon.'));
+    }
+    return;
+  }
+  if (id === 'cleanup') {
+    document.getElementById('title').textContent = 'PiRaiders Courier · Clear out old files';
+    document.getElementById('main').replaceChildren(el('p', 'status', 'Looking at what the courier delivered…'));
+    try { const r = await call('cleanup'); drawCleanup(r.screen); } catch (e) {
       document.getElementById('main').replaceChildren(el('p', 'problem', 'The courier didn’t answer. Open it again from the tray icon.'));
     }
     return;
