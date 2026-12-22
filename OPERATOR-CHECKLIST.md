@@ -15,14 +15,14 @@ students; the courier never shows any.
 
 0. In the Scheduler, open **Settings › General › Playback Systems**. Make sure there is a row for the arena laptop
    (name it **Arena laptop**) of Kind **Daktronics Playback**, and under **Serves** tick the arena's playback system
-   (Montgomery Center). The Scheduler may already have added it as **Daktronics** at the arena: rename that
+   (its venue’s name). The Scheduler may already have added it as **Daktronics** at the arena: rename that
    one rather than adding a second. Don't press **Pair…** yet; that is Step 2.
 1. On the arena laptop, open Drive for desktop and check it is signed in with your own Google account, the one the
    Scheduler runs as. Set it to **Stream files** (the gear › Preferences › Google Drive), so only the media this
    laptop plays is kept on it.
 2. Check the PiRaiders folder shows in File Explorer under the Google Drive letter (for example `G:`), with
    **PiRaiders Broadcast Exchange › To Boards** inside it.
-3. In the Scheduler, check the arena's playback system (Montgomery Center) has at least one hype video on it for an
+3. In the Scheduler, check the arena's playback system has at least one hype video on it for an
    upcoming game.
 
 **Tell us:**
@@ -33,10 +33,14 @@ students; the courier never shows any.
   green tick (on this laptop).
 - Free space on `D:` and on `C:` (File Explorer › This PC shows it under each drive).
 
-## 1. Obtain an approved build
+## 1. Download the newest build
 
-This source review copy does not publish installers. Use an independently approved build for any installation.
-The remaining steps document the operator workflow. Keep review builds away from production equipment.
+1. On the arena laptop, open this repository's **Releases** page on GitHub and the one marked **Latest**.
+2. Download the file ending in **.zip.001** (there is usually only one) and rename it so it ends in **.zip**. If there is
+   also a **.zip.002**, stop and tell us: the parts must be joined first.
+3. Right-click the ZIP, choose **Extract All…** and open the extracted folder.
+
+After this first install the courier updates itself through Drive.
 
 ## 2. Install
 
