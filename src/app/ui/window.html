@@ -124,6 +124,12 @@ function drawJobs(sc, said) {
   now.addEventListener('click', () => act('check', {}, now, false));
   st.append(now);
   main.append(st);
+  if (sc.quiet) {
+    const p = el('div', 'status'), go = el('button', null, 'Copy now');
+    go.addEventListener('click', () => act('quiet/off', {}, go, false));
+    p.append(el('span', null, sc.quiet), go);
+    main.append(p);
+  }
   if (said) main.append(el('p', 'said ' + (said.ok ? 'ok' : 'bad'), said.words));
   if (sc.setupNeeded) {
     const box = el('div', 'paused');

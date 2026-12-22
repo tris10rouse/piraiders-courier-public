@@ -35,7 +35,7 @@ function sameKey(a, b) {
 //          editButton(boardKey, change) -> Promise<{ ok, ref } | { ok: false, code }> (C-020) }
 // pickFolder(title) -> Promise<{ ok, folder } | { ok: false, code }>; onChange() after every save or restore.
 // guide (row C-019, src/app/guide.js): the guided setup and the practice run; without it, neither route exists.
-function windowServer({ platform = process.platform, store, guide = null, pickFolder, onChange = () => {}, checkNow = null, log = () => {}, now = () => Date.now(), key = crypto.randomBytes(16).toString('hex') }) {
+function windowServer({ platform = process.platform, store, guide = null, pickFolder, onChange = () => {}, checkNow = null, quietOff = null, log = () => {}, now = () => Date.now(), key = crypto.randomBytes(16).toString('hex') }) {
   let port = 0, restoring = false;
   const base = () => `http://127.0.0.1:${port}`;
 
@@ -220,6 +220,11 @@ function windowServer({ platform = process.platform, store, guide = null, pickFo
     if (route === 'api/check' && checkNow) {
       await readBody(req);
       checkNow();
+      return send(res, 200, { ok: true, screen: screen() });
+    }
+    if (route === 'api/quiet/off' && quietOff) {
+      await readBody(req);
+      Promise.resolve(quietOff()).catch(() => log('CHECK_FAILED'));
       return send(res, 200, { ok: true, screen: screen() });
     }
     if (route === 'api/restored/reset' && store.resetRestored) {

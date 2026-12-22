@@ -78,7 +78,7 @@ const isPlaceholder = st => process.platform !== 'win32' && st.size > 0n && st.b
 // Hashes of a file already read, while its signature stays the same (a big video is read once, not every pass:
 // hard rule 4).
 const hashCache = new Map();
-const CACHE_MAX = 500;
+const CACHE_MAX = 5000;
 
 // Finds drivePath under root and says what is there (the observation src/core/boardlist.js syncStep takes). size is
 // the list's size: a file of another size is not read. hooks (tests): { isPlaceholder, onChunk(bytesSoFar), chunk }.
@@ -179,4 +179,4 @@ async function saveApplied(courierDir, boardKey, bytes) {
   await fsp.rename(tmp, file);
 }
 
-module.exports = { makeListValidator, makeValidator, readBoardList, observeFile, checkEntries, loadApplied, saveApplied, isPlaceholder };
+module.exports = { makeListValidator, makeValidator, readBoardList, observeFile, checkEntries, loadApplied, saveApplied, isPlaceholder, hashCache };

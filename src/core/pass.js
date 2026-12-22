@@ -41,6 +41,37 @@ function afterRead(read, list, entry, nowMs) {
   return { action: 'deliver', sendNow: h.sendNow };
 }
 
+// The order files are looked at and copied in: his Send now, then the soonest game that uses the file, then files no
+// game here uses; a file a game holds now comes last (it can only be got ready). Smaller first among equals.
+function orderOf(list, entry, nowMs) {
+  const h = holdState(list, entry, nowMs);
+  return [h.sendNow ? 0 : h.held ? 2 : 1, nextUseMs(list, entry, nowMs), entry.size];
+}
+const byOrder = (a, b) => { for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return a[i] < b[i] ? -1 : 1; return 0; };
+
+// The start of the first game on the list that uses the file and isn't over (one on now: its start), or Infinity.
+function nextUseMs(list, entry, nowMs) {
+  const starts = list.windows.filter(w => entry.eventKeys.includes(w.eventKey) && Date.parse(w.end) > nowMs).map(w => Date.parse(w.start));
+  return starts.length ? Math.min(...starts) : Infinity;
+}
+
+// Quiet during games: while a game is on at any playback system this machine serves, a big file (over BIG_BYTES) that no
+// game needs in the next NEED_SOON_MS waits, unread, so nothing heavy runs beside the show. His Send now goes ahead.
+// lists: every applied list; uses: [{ list, entry }], every use of the one saved file.
+// Returns when to look again (the first of the games on now to end), or null when it needn't wait.
+const BIG_BYTES = 50 * 1000 * 1000, NEED_SOON_MS = 12 * 60 * 60 * 1000;
+function quietUntil(lists, uses, nowMs) {
+  if (!uses.some(u => u.entry.size > BIG_BYTES)) return null;
+  const ends = lists.flatMap(l => l.windows).filter(w => Date.parse(w.start) <= nowMs && nowMs < Date.parse(w.end)).map(w => Date.parse(w.end));
+  if (!ends.length) return null;
+  for (const u of uses) {
+    if (nextUseMs(u.list, u.entry, nowMs) <= nowMs + NEED_SOON_MS) return null;
+    const pressed = u.entry.sendNow ? Date.parse(u.entry.sendNow) : NaN;
+    if (pressed > nowMs - NEED_SOON_MS) return null;
+  }
+  return Math.min(...ends);
+}
+
 // D4: per job, everything that waits for room (each file's neededBytes from the copy), and the free space the copy
 // last saw. outcomes: [{ job, neededBytes, freeBytes }]. Returns { [job]: { neededBytes, freeBytes } }.
 function noSpaceTotals(outcomes) {
@@ -95,4 +126,4 @@ function listLogCode(result) {
   return result.startsWith('LIST_') || result === 'NO_LIST' || result === 'DRIVE_FOLDER_INVALID' ? result : 'LIST_' + result;
 }
 
-module.exports = { beforeRead, afterRead, noSpaceTotals, heartbeat, listLogCode, troubleNow, TROUBLE_AFTER_MS, MAX_WAITING };
+module.exports = { beforeRead, afterRead, noSpaceTotals, heartbeat, listLogCode, troubleNow, orderOf, byOrder, quietUntil, BIG_BYTES, TROUBLE_AFTER_MS, MAX_WAITING };
