@@ -94,7 +94,7 @@ function run(args) {
   // Direct Node invocation avoids a second process and exposes a genuine zero-test
   // count for an unmatched name. A multi-file run still needs worker isolation.
   const flags = quick && p.tests?.length === 1 ? [] : ['--test'];
-  if (match) flags.push('--test-name-pattern=' + match.replace(/[.*+?^$()|/[\]\\]/g, '\\$&'));
+  if (match) flags.push('--test-name-pattern=' + match.replace(/[.*+?^${}()|/[\]\\]/g, '\\$&'));
   const [cmd, ...argv] = p.kind === 'focused' ?
     [process.execPath, ...flags, '--test-reporter=tap', ...p.tests.map(n => 'tests/' + n + '.test.js')] :
     p.kind === 'docs' ? ['git', 'diff', '--check', p.base, '--', ...new Set(p.files)] :

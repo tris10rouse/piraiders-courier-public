@@ -47,6 +47,10 @@ test('source lookup ranks current definitions, references and tests with bounded
   write('src/other.js', '  async function doThing(x) {}\nconst other = { run() {} };\n  updated(x) {');
   assert.equal(lookup('--defs doThing updated compute updated', root),
     'doThing src/other.js:1\nupdated src/other.js:3 src/sample.js:1\ncompute no definition found');
+  write('src/page.html', '<script>\nasync function drawPage() {}\n</script>');
+  write('src/host.ps1', 'function Send($m) {\n}\nfunction New-Dot($r) {\n}');
+  assert.equal(lookup('--defs drawPage Send New-Dot New', root),
+    'drawPage src/page.html:2\nSend src/host.ps1:1\nNew-Dot src/host.ps1:3\nNew no definition found');
   assert.throws(() => lookup('--defs', root));
   assert.throws(() => lookup('--defs .*', root));
   assert.throws(() => lookup('--defs ' + Array(13).fill('x').join(' '), root));
