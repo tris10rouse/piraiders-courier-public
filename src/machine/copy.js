@@ -470,4 +470,15 @@ async function tidyPrevious(courierDir, list, nowMs) {
   return { cleared: gone.size, problem: null };
 }
 
-module.exports = { hashCache, knownHashes, dropStaged, deliver, replacedVersionOf, inFolder, restore, listPrevious, loadRestored, recordRestored, forgetRestored, RESTORED, PENDING, loadPending, notePending, clearPending, loadRestoredAll, resetRestored, tidyPrevious, recover, loadIndex, fileInUse, freeBytes, hashes, moveFile, PREVIOUS };
+// Dates the kept versions of files that left every list (core dateUnlisted); tidyPrevious clears them when due.
+// docs: the applied list of every board this machine serves. Returns how many were dated.
+async function tidyUnlisted(courierDir, docs, nowMs) {
+  const { index } = await loadIndex(courierDir);
+  if (!index) return 0;
+  const dated = plan.dateUnlisted(index, docs, nowMs);
+  const n = dated.records.filter((r, i) => r !== index.records[i]).length;
+  if (n) await saveIndex(courierDir, dated);
+  return n;
+}
+
+module.exports = { hashCache, knownHashes, dropStaged, deliver, replacedVersionOf, inFolder, restore, listPrevious, loadRestored, recordRestored, forgetRestored, RESTORED, PENDING, loadPending, notePending, clearPending, loadRestoredAll, resetRestored, tidyPrevious, tidyUnlisted, recover, loadIndex, fileInUse, freeBytes, hashes, moveFile, PREVIOUS };

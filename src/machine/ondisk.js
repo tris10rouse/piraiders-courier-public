@@ -40,12 +40,7 @@ function onDiskFor(file, job, savedName, md5) {
   return r && r.md5 === md5 ? r : null;
 }
 
-async function recordOnDisk(courierDir, rec) {
-  const file = await loadOnDisk(courierDir);
-  const k = key(rec.job, rec.savedName);
-  const records = file.records.filter(x => key(x.job, x.savedName) !== k);
-  records.push({ job: rec.job, savedName: rec.savedName, fileKey: rec.fileKey === undefined ? null : rec.fileKey,
-    version: rec.version === undefined ? null : rec.version, md5: rec.md5, source: sourceOf(rec) });
+async function save(courierDir, records) {
   const next = { ondiskVersion: ONDISK_VERSION, records: records.slice(-MAX_RECORDS) };
   if (!check(next)) throw new Error('ONDISK_INVALID');
   await fsp.mkdir(courierDir, { recursive: true });
@@ -54,4 +49,19 @@ async function recordOnDisk(courierDir, rec) {
   await fsp.rename(tmp, path.join(courierDir, FILE));
 }
 
-module.exports = { loadOnDisk, onDiskFor, recordOnDisk, sourceOf, FILE };
+// He cleared the file out (src/machine/cleanup.js).
+async function forgetOnDisk(courierDir, job, savedName) {
+  const file = await loadOnDisk(courierDir);
+  await save(courierDir, file.records.filter(x => key(x.job, x.savedName) !== key(job, savedName)));
+}
+
+async function recordOnDisk(courierDir, rec) {
+  const file = await loadOnDisk(courierDir);
+  const k = key(rec.job, rec.savedName);
+  const records = file.records.filter(x => key(x.job, x.savedName) !== k);
+  records.push({ job: rec.job, savedName: rec.savedName, fileKey: rec.fileKey === undefined ? null : rec.fileKey,
+    version: rec.version === undefined ? null : rec.version, md5: rec.md5, source: sourceOf(rec) });
+  await save(courierDir, records);
+}
+
+module.exports = { loadOnDisk, onDiskFor, recordOnDisk, forgetOnDisk, sourceOf, FILE };

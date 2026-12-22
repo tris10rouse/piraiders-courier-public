@@ -52,8 +52,8 @@ test('tray: the menu is the deck\'s, in its order; only built screens can be cli
   assert.equal(v.title, 'PiRaiders Courier · Arena laptop');
   assert.equal(v.status, 'Running');
   assert.equal(v.tip, 'PiRaiders Courier: Running');
-  assert.deepEqual(v.items.map(i => i.label), ['Check now', 'Jobs and folders…', 'Buttons…', 'Practice run', 'Pause until tomorrow', 'Restore a previous version…', 'Recent deliveries']);
-  assert.deepEqual(v.items.filter(i => i.enabled).map(i => i.id), ['check', 'jobs', 'buttons', 'practice', 'pause', 'restore', 'recent']);
+  assert.deepEqual(v.items.map(i => i.label), ['Check now', 'Jobs and folders…', 'Buttons…', 'Practice run', 'Pause until tomorrow', 'Restore a previous version…', 'Clear out old files…', 'Recent deliveries']);
+  assert.deepEqual(v.items.filter(i => i.enabled).map(i => i.id), ['check', 'jobs', 'buttons', 'practice', 'pause', 'restore', 'cleanup', 'recent']);
   assert.equal(tray.trayView(jobs.defaultSettings('stadium_daktronics_pc'), null, []).title, 'PiRaiders Courier · Stadium Daktronics PC');
 });
 

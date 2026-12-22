@@ -22,7 +22,7 @@ const open = require('./open.js');
 const REFRESH_MS = 10 * 60 * 1000;
 
 // dir: the courier's folder. trayCommand: null for no tray (off Windows). opener(url) -> bool.
-function startUi({ dir, log, trayCommand, opener, check = s => settings.checkJobs(s), now = () => Date.now(), lists = () => [], exclusive = fn => fn(), recordRestored = null, notePending = null, dropPending = null, resetRestored = null, paused = () => null, lastDeliveryMs = null, resume = () => {}, checkNow = null, quietOff = null, quietFiles = () => 0, trouble = () => null, checkedAtMs = () => null, checking = () => false, version = null, onPaired = () => {}, quietReports = fn => fn(), buttons = null, buttonsProblem = null, editButton = null, guideHooks = {}, picker = null, setTimer = setInterval, clearTimer = clearInterval }) {
+function startUi({ dir, log, trayCommand, opener, check = s => settings.checkJobs(s), now = () => Date.now(), lists = () => [], exclusive = fn => fn(), recordRestored = null, notePending = null, dropPending = null, resetRestored = null, paused = () => null, lastDeliveryMs = null, resume = () => {}, checkNow = null, quietOff = null, quietFiles = () => 0, oldFiles = null, clearOut = null, trouble = () => null, checkedAtMs = () => null, checking = () => false, version = null, onPaired = () => {}, quietReports = fn => fn(), buttons = null, buttonsProblem = null, editButton = null, guideHooks = {}, picker = null, setTimer = setInterval, clearTimer = clearInterval }) {
   let asked = null;   // the check he asked for, while it runs
   const store = {
     load: () => settings.loadSettings(dir),
@@ -60,6 +60,8 @@ function startUi({ dir, log, trayCommand, opener, check = s => settings.checkJob
     buttons: buttons || undefined,
     buttonsProblem: buttonsProblem || undefined,
     editButton: editButton || undefined,
+    oldFiles: oldFiles || undefined,
+    clearOut: clearOut || undefined,
     recent: async () => {
       const s = settings.loadSettings(dir).settings;
       return recentRule.recentScreen(tray.machineName(s && s.machineType), await recentStore.loadRecent(dir));
@@ -182,7 +184,7 @@ function startUi({ dir, log, trayCommand, opener, check = s => settings.checkJob
 }
 
 // What the real worker uses: the PowerShell tray and Edge on Windows; elsewhere neither (development).
-function machineUi({ dir, log, env = process.env, platform = process.platform, lists, exclusive, recordRestored, notePending, dropPending, resetRestored, paused, lastDeliveryMs, resume, checkNow, quietOff, quietFiles, trouble, checkedAtMs, checking, version, onPaired, quietReports, buttons, buttonsProblem, editButton }) {
+function machineUi({ dir, log, env = process.env, platform = process.platform, lists, exclusive, recordRestored, notePending, dropPending, resetRestored, paused, lastDeliveryMs, resume, checkNow, quietOff, quietFiles, oldFiles, clearOut, trouble, checkedAtMs, checking, version, onPaired, quietReports, buttons, buttonsProblem, editButton }) {
   const noBrowser = env.COURIER_NO_BROWSER === '1';
   return startUi({
     dir,
@@ -199,6 +201,8 @@ function machineUi({ dir, log, env = process.env, platform = process.platform, l
     checkNow,
     quietOff,
     quietFiles,
+    oldFiles,
+    clearOut,
     trouble,
     checkedAtMs,
     checking,

@@ -363,6 +363,15 @@ test('copy plan (C-028): a saved name ending in the courier\'s own temp or old s
     assert.equal(plan.safeName(n), true, n);
 });
 
+test('copy: a kept version whose file left every list goes after 30 days; one still listed waits for its event', async () => {
+  const rec = (id, fileKey) => ({ id, job: 'hype_videos', rel: `hype_videos/2026-12-04/${id}.mp4`, savedName: id + '.mp4', fileKey, version: 1, size: 1, md5: 'a'.repeat(32), sha256: null, keptAtMs: 1, clearAfterMs: null });
+  const index = { ...plan.emptyIndex(), nextId: 4, records: [rec(1, 'EF0001'), rec(2, 'EF0002'), rec(3, null)] };
+  const dated = plan.dateUnlisted(index, [{ files: [{ fileKey: 'EF0002' }] }, { files: [] }], 1000);
+  assert.deepEqual(dated.records.map(r => r.clearAfterMs), [1000 + 30 * 24 * 3600e3, null, null]);
+  assert.ok(plan.checkIndex(dated), 'an older courier still reads it');
+  assert.deepEqual(plan.dateUnlisted(dated, [{ files: [] }], 5000).records[0].clearAfterMs, dated.records[0].clearAfterMs, 'dated once');
+});
+
 test('copy (C-028): a saved name ending .courier-new or .courier-old is never delivered, and the file of that name is never touched', async () => {
   const t = setup(), bytes = Buffer.from('from the list');
   for (const name of ['colours.json.courier-new', 'colours.json.courier-old', 'colours.json.COURIER-New', 'Colours.json.Courier-OLD']) {

@@ -725,6 +725,80 @@ test('pass: a held file\'s next version is got ready beside it and goes in when 
   cleanLogs(w.log);
 });
 
+test('pass: a replaced version goes 30 days after its file leaves the list', async () => {
+  const w = world(), kept = () => copy.listPrevious(w.dir).then(v => v.versions.length);
+  w.list('BD0001', 12, [entry({ text: 'v1' })]);
+  await w.pass.runOnce();
+  w.list('BD0001', 13, [entry({ text: 'v2', version: 2 })]);
+  await w.pass.runOnce();
+  w.list('BD0001', 14, []);
+  await w.pass.runOnce();
+  assert.equal(await kept(), 1);
+  w.now += 29 * 24 * HOUR;
+  await w.pass.runOnce();
+  assert.equal(await kept(), 1);
+  w.now += 25 * HOUR;
+  await w.pass.runOnce();
+  assert.equal(await kept(), 0);
+  assert.equal(w.read('hype-opening.mp4'), 'v2', 'the file itself is his to clear out');
+});
+
+test('clear out: only the courier\'s own old deliveries are offered, and only the ticked ones go', async () => {
+  let open = false;
+  const w = world({ hooks: { copy: { ...ROOM, fileInUse: () => open } } });
+  const file = (n, eventKeys = []) => { const e = entry({ text: 'video ' + n + 'x'.repeat(n), fileKey: 'EF000' + n, name: n + '.mp4', drivePath: 'Hype Videos/' + n + '.mp4', eventKeys }); e.button.buttonKey = 'BB000' + n; return e; };
+  w.list('BD0001', 12, [1, 2, 3, 4, 5].map(n => file(n)));
+  await w.pass.runOnce();
+  fs.writeFileSync(path.join(w.hype, 'mine.mp4'), 'he put this here');
+  fs.writeFileSync(path.join(w.hype, '3.mp4'), 'he changed this one');
+  assert.deepEqual((await w.pass.oldFiles()).files, [], 'all still listed');
+  w.list('BD0001', 13, [file(5)]);
+  await w.pass.runOnce();
+  let got = await w.pass.oldFiles();
+  assert.deepEqual([got.code, got.files.map(f => f.savedName)], [null, ['4.mp4', '2.mp4', '1.mp4']], 'not his, not the changed one, not the listed one');
+  const id = n => got.files.find(f => f.savedName === n + '.mp4').id;
+  // Nothing goes without its tick, while it is open, or with an id that isn't offered.
+  open = true;
+  assert.deepEqual(await w.pass.clearOut([id(4)]), { code: null, removed: 0, bytes: 0, open: 1, kept: 0 });
+  open = false;
+  assert.deepEqual(await w.pass.clearOut(['0'.repeat(24)]), { code: null, removed: 0, bytes: 0, open: 0, kept: 1 });
+  // One comes back on the list, and one is changed, after he looked.
+  w.list('BD0001', 14, [file(5), file(2)]);
+  await w.pass.runOnce();
+  fs.writeFileSync(path.join(w.hype, '1.mp4'), 'changed since');
+  const r = await w.pass.clearOut([id(4), id(2), id(1)]);
+  assert.deepEqual([r.removed, r.kept], [1, 2]);
+  assert.deepEqual(fs.readdirSync(w.hype).sort(), ['1.mp4', '2.mp4', '3.mp4', '5.mp4', 'mine.mp4']);
+  assert.deepEqual((await w.pass.oldFiles()).files, []);
+  // A list again: copied again.
+  w.list('BD0001', 15, [file(4)]);
+  await w.pass.runOnce();
+  assert.ok(fs.existsSync(path.join(w.hype, '4.mp4')));
+  cleanLogs(w.log);
+});
+
+test('clear out: nothing is offered in a game, without every list read lately, or for a restored file', async () => {
+  const w = world({ boards: ['BD0001', 'BD0002'] });
+  w.list('BD0001', 12, [entry({ text: 'v1' })]);
+  await w.pass.runOnce();
+  w.list('BD0001', 13, []);
+  await w.pass.runOnce();
+  assert.equal((await w.pass.oldFiles()).code, 'LISTS_OLD', 'the other list never came');
+  w.list('BD0002', 12, [], [game('EV0101', NOW + HOUR, NOW + 3 * HOUR)]);
+  await w.pass.runOnce();
+  const got = await w.pass.oldFiles();
+  assert.equal(got.files.length, 1);
+  w.now = NOW + 2 * HOUR;
+  assert.equal((await w.pass.oldFiles()).code, 'GAME_ON');
+  assert.deepEqual(await w.pass.clearOut([got.files[0].id]), { code: 'GAME_ON', removed: 0, bytes: 0, open: 0, kept: 1 });
+  w.now = NOW + 30 * HOUR;
+  assert.equal((await w.pass.oldFiles()).code, 'LISTS_OLD', 'not read for a day');
+  w.now = NOW;
+  await w.pass.recordRestored({ job: 'hype_videos', savedName: 'hype-opening.mp4', fileKey: 'EF0012', version: 1, listVersion: null, restoredAtMs: NOW });
+  assert.deepEqual((await w.pass.oldFiles()).files, []);
+  assert.equal(w.read('hype-opening.mp4'), 'v1');
+});
+
 test('pass: trouble says why files are not arriving, and ends when they do', async () => {
   const w = world();
   const e = entry({ text: 'one', fileKey: 'EF0001', name: 'a.mp4', drivePath: 'Hype Videos/a.mp4' });

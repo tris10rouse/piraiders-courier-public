@@ -53,6 +53,7 @@ const buttonRule = require('../core/buttons.js');
 const buttonStore = require('./buttons.js');
 const updateStore = require('./update.js');
 const knownStore = require('./known.js');
+const { cleanup } = require('./cleanup.js');
 
 const PASS_MS = 10 * 60 * 1000;
 const LIST_CHECK_MS = 60 * 1000;
@@ -445,6 +446,7 @@ function createPass({ dir, log = () => {}, now = () => Date.now(), loadSetup, lo
       await retryPending();
       await checkPause();
       if (!himPaused) for (const b of boards) { try { await copy.tidyPrevious(dir, b.doc, nowMs); } catch { log('PREVIOUS_TIDY_FAILED'); } }
+      if (!himPaused && boards.length === setup.boards.length) { try { await copy.tidyUnlisted(dir, boards.map(b => b.doc), nowMs); } catch { log('PREVIOUS_TIDY_FAILED'); } }
     });
 
     const { settings, problem } = getSettings();
@@ -707,6 +709,17 @@ function createPass({ dir, log = () => {}, now = () => Date.now(), loadSetup, lo
   // copy lock (no Restore copies) and no pass starts until fn has ended. No copy marker: nothing copies while it runs.
   const forInstall = fn => quietly(fn, lock);
   const busy = () => !!running;
+  // Clear out old files… (src/machine/cleanup.js): what may go, and his ticked files deleted inside the copy lock.
+  const clean = cleanup({ dir, buttons: buttonsLive, hooks: hooks.copy, state: () => {
+    const { setup } = getSetup(), { settings, problem } = getSettings();
+    return { settings, settingsProblem: problem, states: problem ? [] : check(settings), served: setup ? setup.boards : [],
+      docs: Object.values(applied).map(a => a.doc), readAtMs: readAt, nowMs: now() };
+  } });
+  async function clearOut(ids) {
+    const r = await exclusive(() => clean.remove(ids));
+    log('CLEARED_OUT', r.removed, r.open, r.kept);
+    return r;
+  }
   // His "Copy now": big files stop waiting for the games on now (never over an open file, never one a game holds).
   function quietOff() {
     quietOffMs = Math.max(0, ...Object.values(applied).flatMap(a => a.doc.windows).filter(w => Date.parse(w.start) <= now()).map(w => Date.parse(w.end)).filter(e => e > now()));
@@ -715,7 +728,7 @@ function createPass({ dir, log = () => {}, now = () => Date.now(), loadSetup, lo
     return trigger();
   }
 
-  return { start, stop, trigger, runOnce, listsChanged, forgetWriter, withoutWriter, forInstall, forUpdate, busy, quietOff, quietFiles: () => quietFiles, exclusive, notePending, recordRestored, dropPending, resetRestored,
+  return { start, stop, trigger, runOnce, listsChanged, forgetWriter, withoutWriter, forInstall, forUpdate, busy, oldFiles: clean.list, clearOut, quietOff, quietFiles: () => quietFiles, exclusive, notePending, recordRestored, dropPending, resetRestored,
     paused: () => pause, trouble: () => trouble, checkedAtMs: () => checkedAtMs, checkPause, buttons: () => buttonViews, buttonsLive, buttonsProblem: () => buttonsProblem, editButton, lists: () => Object.values(applied).map(a => a.doc),
     recent: async () => (recentState = await recentStore.loadRecent(dir)),
     lastDeliveryMs: () => (recentState ? recentRule.lastDeliveryMs(recentState) : null) };

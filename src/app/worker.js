@@ -37,7 +37,7 @@ const pass = createPass({ dir, log, onDone: last => {
 ui = machineUi({ dir, log, lists: pass.lists, exclusive: pass.exclusive, recordRestored: pass.recordRestored,
   notePending: pass.notePending, dropPending: pass.dropPending, resetRestored: pass.resetRestored, paused: pass.paused,
   lastDeliveryMs: pass.lastDeliveryMs, resume: () => { pass.trigger(); }, trouble: pass.trouble, checkedAtMs: pass.checkedAtMs, checking: pass.busy, version: courierVersion(),
-  quietOff: pass.quietOff, quietFiles: pass.quietFiles,
+  quietOff: pass.quietOff, quietFiles: pass.quietFiles, oldFiles: pass.oldFiles, clearOut: pass.clearOut,
   checkNow: () => { updater.look(); return pass.trigger(); }, onPaired: () => { keyStore = null; pass.forgetWriter(); },
   quietReports: fn => pass.withoutWriter(fn), buttons: pass.buttonsLive, buttonsProblem: pass.buttonsProblem, editButton: pass.editButton });
 let uiReady = false, showAsked = false;
