@@ -372,6 +372,22 @@ test('copy: a kept version whose file left every list goes after 30 days; one st
   assert.deepEqual(plan.dateUnlisted(dated, [{ files: [] }], 5000).records[0].clearAfterMs, dated.records[0].clearAfterMs, 'dated once');
 });
 
+test('copy: a player that repeats a video lets go for a moment; it is not swapped in that gap', async () => {
+  const t = setup(), real = path.join(t.folder, 'h.mp4'), source = path.join(t.root, 'next.mp4');
+  fs.writeFileSync(real, 'playing');
+  fs.writeFileSync(source, 'the next');
+  const bytes = Buffer.from('the next'), h = a => crypto.createHash(a).update(bytes).digest('hex');
+  let clock = 0, over = false, waited = 0;
+  const go = () => copy.deliver({ job: 'hype_videos', folder: t.folder, savedName: 'h.mp4', source, expect: { size: bytes.length, md5: h('md5'), sha256: h('sha256') },
+    courierDir: t.courierDir, nowMs: NOW, fileKey: 'EF0001', version: 2,
+    hooks: { freeBytes: () => 1e12, wait: ms => { clock += ms; waited += ms; }, fileInUse: () => !over && clock >= 300 } });   // free for 0.3 s, then the next round
+  assert.equal((await go()).code, 'FILE_IN_USE');
+  assert.equal(fs.readFileSync(real, 'utf8'), 'playing');
+  over = true; waited = 0;
+  assert.equal((await go()).code, 'DELIVERED');
+  assert.ok(waited >= 1000 && waited <= 2000, 'about a second');
+});
+
 test('copy (C-028): a saved name ending .courier-new or .courier-old is never delivered, and the file of that name is never touched', async () => {
   const t = setup(), bytes = Buffer.from('from the list');
   for (const name of ['colours.json.courier-new', 'colours.json.courier-old', 'colours.json.COURIER-New', 'Colours.json.Courier-OLD']) {

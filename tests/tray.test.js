@@ -64,6 +64,9 @@ test('tray: files not arriving turn the dot red with why; every reason fits the 
   assert.equal(gone.colour, 'red');
   assert.equal(gone.status, 'Google Drive isn’t running or signed in');
   assert.equal(t({ code: 'NO_SPACE', job: 'hype_videos', count: 3 }).status, 'Videos: not enough free space (and 2 more)');
+  const noFolder = states({ hype_videos: 'ok', game_night_stills: 'NO_FOLDER', logos: 'ok' }), first = code => tray.trayView(arena(), null, noFolder, null, { trouble: { code, job: null, count: 1 } }).status;
+  assert.equal(first('DRIVE_GONE'), 'Google Drive isn’t running or signed in', 'before a job with no folder');
+  assert.match(first('LIST_UNREAD'), /no folder chosen/);
   assert.equal(t(null).colour, 'green');
   assert.equal(t({ code: 'DRIVE_GONE', job: null, count: 1 }, { himPausedUntilMs: 2e12, nowMs: 1e12 }).colour, 'red', 'a problem shows red first');
   for (const code of Object.keys(tray.TROUBLE_WORDS)) for (const job of [null, ...jobs.JOB_IDS]) {

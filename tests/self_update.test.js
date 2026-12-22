@@ -229,7 +229,9 @@ test('zip: Windows reserved names, a dot or space at a name\'s end, Zip64, a dat
   assert.ok((await updater.unzip(z, path.join(base, 'fine'))) > 0);
 });
 
-test('Windows: the zip Compress-Archive makes of the real package (the release\'s build) unpacks file for file', { skip: !WIN && 'Windows only (the release is zipped by Compress-Archive on the Windows runner)', timeout: 240000 }, async () => {
+// PowerShell 7 comes with the Windows runners; a PC may not have it. In CI it is never skipped.
+const PWSH = WIN && (!!process.env.CI || cp.spawnSync('pwsh', ['-NoProfile', '-Command', 'exit 0'], { timeout: 60000 }).status === 0);
+test('Windows: the zip Compress-Archive makes of the real package (the release\'s build) unpacks file for file', { skip: !PWSH && (WIN ? 'PowerShell 7 (pwsh) is not installed on this computer' : 'Windows only (the release is zipped by Compress-Archive on the Windows runner)'), timeout: 240000 }, async () => {
   const base = fs.realpathSync.native(tmp('courier zip '));
   const pkg = build({ out: path.join(base, 'out'), version: '0.1.0-build.61' });
   const z = path.join(base, 'b.zip');
