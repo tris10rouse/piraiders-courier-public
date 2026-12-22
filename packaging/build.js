@@ -63,7 +63,7 @@ function build({ out, node = process.execPath, pin = PIN, version }) {
   return pkg;
 }
 
-module.exports = { build, describeNode, PIN };
+module.exports = { build, describeNode, PIN, APP_PARTS };
 
 if (require.main === module) {
   const args = process.argv.slice(2), opt = {};

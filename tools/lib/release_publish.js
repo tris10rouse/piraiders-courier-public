@@ -27,7 +27,7 @@ const AGREED = /^\*\*Status: format 1, agreed\b/m;
 
 const CODES = Object.freeze(['PUBLISH_GO', 'PUBLISH_NOT_MAIN_PUSH', 'PUBLISH_NOT_HEAD', 'PUBLISH_FORMAT_NOT_AGREED',
   'PUBLISH_CHECK_FAILED', 'PUBLISH_CHECK_RUNNING', 'PUBLISH_CHECK_MISSING', 'PUBLISH_ALREADY', 'PUBLISH_NEWER_EXISTS',
-  'PUBLISH_TAG_EXISTS', 'PUBLISH_INPUT_INVALID', 'PUBLISH_SHALLOW']);
+  'PUBLISH_TAG_EXISTS', 'PUBLISH_NOTHING_NEW', 'PUBLISH_INPUT_INVALID', 'PUBLISH_SHALLOW']);
 
 // A workflow run's path, without the `@refs/...` suffix GitHub may add (a run of a workflow from a given ref).
 function workflowPath(p) { return typeof p === 'string' ? p.replace(/@.*$/, '') : p; }
@@ -69,9 +69,10 @@ function newestBy(list, key, order) {
  * head_repository.full_name, head_sha); repository: this repository; mainHead: main's current head;
  * checkRuns / workflowRuns: GitHub's lists for the commit; releases: this repository's releases;
  * buildCount: the commit's first-parent count of main commits; agreed: formatAgreed() of updates.md at the commit;
- * tagExists: whether the tag this build would name is already in the repository.
+ * tagExists: whether the tag this build would name is already in the repository; shipped: false only when nothing a
+ * machine gets has changed since the newest release (a merge of notes or tests never restarts a courier).
  */
-function publishDecision({ event, repository, mainHead, checkRuns, workflowRuns, releases, buildCount, agreed, tagExists } = {}) {
+function publishDecision({ event, repository, mainHead, checkRuns, workflowRuns, releases, buildCount, agreed, tagExists, shipped = true } = {}) {
   const answer = code => Object.freeze({ publish: code === 'PUBLISH_GO', code });
   if (!event || typeof repository !== 'string' || !Array.isArray(checkRuns) || !Array.isArray(workflowRuns) ||
       !Array.isArray(releases) || !Number.isSafeInteger(buildCount) || buildCount < 1 || typeof tagExists !== 'boolean') {
@@ -107,7 +108,14 @@ function publishDecision({ event, repository, mainHead, checkRuns, workflowRuns,
   if (built.some(n => n > buildCount)) return answer('PUBLISH_NEWER_EXISTS');
   // A tag with no release of this job (made by hand, or left behind) may point at another commit: never reused.
   if (tagExists) return answer('PUBLISH_TAG_EXISTS');
+  if (shipped === false) return answer('PUBLISH_NOTHING_NEW');
   return answer('PUBLISH_GO');
+}
+
+// The commit the newest live release of this job was built from, or null.
+function newestReleaseCommit(releases) {
+  const live = releases.filter(r => ownBuild(r) !== null && r.draft === false).sort((a, b) => ownBuild(b) - ownBuild(a))[0];
+  return live && SHA.test(live.target_commitish || '') ? live.target_commitish : null;
 }
 
 /**
@@ -126,4 +134,4 @@ function releaseObjectsToRemove(releases, keep = KEEP) {
 }
 
 module.exports = { workflowPath, EXPECTED_WORKFLOWS, EXPECTED_CHECKS, PUBLISH_WORKFLOW, BRANCH, KEEP, CODES, OWN_TAG, releaseVersion,
-  releaseTag, ownBuild, formatAgreed, publishDecision, releasesToRemove, releaseObjectsToRemove };
+  releaseTag, ownBuild, formatAgreed, publishDecision, newestReleaseCommit, releasesToRemove, releaseObjectsToRemove };

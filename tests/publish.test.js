@@ -290,6 +290,27 @@ test('release decide: the version and tag read at the commit itself; a tag alrea
   assert.throws(() => cli.main(ARGS, { api: stubApi(green()), run: gitAt({ files: { 'package.json': '{"version":"01.0.0"}' } }) }), /PUBLISH_VERSION_INVALID/);
 });
 
+test('release decide: a merge that changes nothing a machine gets is not released; when git can\'t tell, it is', () => {
+  const before = 'c'.repeat(40), released = (extra = {}) => ({ ...own(50), target_commitish: before, ...extra });
+  const at = (changed, releases = [released()]) => {
+    const g = green(), run = gitAt(), asked = [];
+    g.releases = releases;
+    const line = cli.main(ARGS, { api: stubApi(g), run: a => { if (a[0] !== 'diff') return run(a); asked.push(a); if (changed === null) throw Error('unknown commit'); return changed; } }).line;
+    return { line, asked };
+  };
+  const docs = at('');
+  assert.equal(docs.line, 'PUBLISH_NOTHING_NEW');
+  assert.deepEqual(docs.asked, [['diff', '--name-only', '--no-renames', before, SHA, '--', 'package.json', 'src', 'vendor', 'packaging']]);
+  assert.match(at('src/core/hold.js\n').line, /^PUBLISH_GO /);
+  assert.match(at(null).line, /^PUBLISH_GO /);
+  // Only a live release of this job counts: a draft, another's or none means nothing has reached a machine yet.
+  for (const releases of [[], [released({ draft: true })], [released({ tag_name: 'by-hand' })], [released({ target_commitish: 'main' })]]) {
+    const r = at('', releases);
+    assert.match(r.line, /^PUBLISH_GO /);
+    assert.equal(r.asked.length, 0);
+  }
+});
+
 test('release decide: a shallow checkout or a list read only in part is refused', () => {
   assert.throws(() => cli.main(ARGS, { api: stubApi(green()), run: gitAt({ shallow: true }) }), /PUBLISH_SHALLOW/);
   const api = stubApi(green());
