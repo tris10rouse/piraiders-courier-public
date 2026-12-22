@@ -22,7 +22,8 @@ const open = require('./open.js');
 const REFRESH_MS = 10 * 60 * 1000;
 
 // dir: the courier's folder. trayCommand: null for no tray (off Windows). opener(url) -> bool.
-function startUi({ dir, log, trayCommand, opener, check = s => settings.checkJobs(s), now = () => Date.now(), lists = () => [], exclusive = fn => fn(), recordRestored = null, notePending = null, dropPending = null, resetRestored = null, paused = () => null, lastDeliveryMs = null, resume = () => {}, onPaired = () => {}, quietReports = fn => fn(), buttons = null, buttonsProblem = null, editButton = null, guideHooks = {}, picker = null, setTimer = setInterval, clearTimer = clearInterval }) {
+function startUi({ dir, log, trayCommand, opener, check = s => settings.checkJobs(s), now = () => Date.now(), lists = () => [], exclusive = fn => fn(), recordRestored = null, notePending = null, dropPending = null, resetRestored = null, paused = () => null, lastDeliveryMs = null, resume = () => {}, checkNow = null, trouble = () => null, checkedAtMs = () => null, checking = () => false, version = null, onPaired = () => {}, quietReports = fn => fn(), buttons = null, buttonsProblem = null, editButton = null, guideHooks = {}, picker = null, setTimer = setInterval, clearTimer = clearInterval }) {
+  let asked = null;   // the check he asked for, while it runs
   const store = {
     load: () => settings.loadSettings(dir),
     save: s => settings.saveSettings(dir, s),
@@ -53,7 +54,7 @@ function startUi({ dir, log, trayCommand, opener, check = s => settings.checkJob
       // C-034: the PiRaiders folder, for the Jobs screen's one line about Google Drive's setting (its path only).
       let setupDone = true, root = null;
       try { const su = setupStore.loadSetup(dir).setup; setupDone = !!su; root = su ? su.root : null; } catch { setupDone = false; }
-      return { himPausedUntilMs, lastDeliveryMs: last, nowMs, setupDone, root };
+      return { himPausedUntilMs, lastDeliveryMs: last, nowMs, setupDone, root, trouble: trouble(), checkedAtMs: checkedAtMs(), checking: !!asked || checking(), version };
     },
     // The Buttons screen (row C-020): the pass's live look and his edits; without a pass, no Buttons routes.
     buttons: buttons || undefined,
@@ -90,6 +91,7 @@ function startUi({ dir, log, trayCommand, opener, check = s => settings.checkJob
     log,
     now,
     onChange: () => refresh(),
+    checkNow: checkNow ? () => { lookNow().catch(() => log('CHECK_FAILED')); } : null,
     // picker: tests only (no tray there); the real one is the tray helper's Windows folder picker.
     pickFolder: title => (picker ? picker(title) : host ? host.pickFolder(title) : Promise.resolve({ ok: false, code: 'NO_TRAY' })),
   });
@@ -113,6 +115,24 @@ function startUi({ dir, log, trayCommand, opener, check = s => settings.checkJob
     return refresh();
   }
 
+  // Check now (the tray's menu and the window): a pass at once. The tray's press is always answered: by the pass's own
+  // pop-ups when it delivered or failed something, else by one that says how things are.
+  function lookNow() {
+    if (!checkNow) return Promise.resolve(null);
+    if (!asked) { log('CHECK_NOW'); asked = Promise.resolve().then(checkNow).finally(() => { asked = null; refresh(); }); refresh(); }
+    return asked;
+  }
+  async function checkFromTray() {
+    let last = null;
+    try { last = await lookNow(); } catch { last = null; }
+    if (!host || (last && ((last.news && last.news.length) || last.alert))) return;
+    const { settings: s, problem } = store.load(), more = store.more();
+    host.notify(tray.TITLE, tray.checkWords(tray.trayState(s, problem, store.check(s), store.paused(), more), last, more));
+  }
+
+  // Google Drive has stayed away since the courier started (the pass says so once).
+  function alert(code) { return !!(host && code === 'DRIVE_GONE' && host.notify(tray.TITLE, tray.TROUBLE_WORDS.DRIVE_GONE + ', so nothing new can arrive. Start it on this computer.')); }
+
   // One pass's news as pop-ups (at most MAX_POPUPS; more is one that sums it up). Clicking one opens Recent deliveries.
   function notify(news) {
     if (!host || !Array.isArray(news) || !news.length) return 0;
@@ -134,6 +154,7 @@ function startUi({ dir, log, trayCommand, opener, check = s => settings.checkJob
       log,
       onMenu: id => {
         if (id === 'pause') return togglePause();
+        if (id === 'check') { checkFromTray().catch(() => log('CHECK_FAILED')); return undefined; }
         if (tray.READY.includes(id)) show(id);
       },
       onOpen: screen => show(screen === 'recent' ? 'recent' : 'jobs'),
@@ -156,11 +177,11 @@ function startUi({ dir, log, trayCommand, opener, check = s => settings.checkJob
     await win.close();
   }
 
-  return { start, stop, show, refresh, togglePause, notify, window: win, tray: () => host, setupDone: () => guide.isDone() };
+  return { start, stop, show, refresh, togglePause, notify, alert, checkFromTray, window: win, tray: () => host, setupDone: () => guide.isDone() };
 }
 
 // What the real worker uses: the PowerShell tray and Edge on Windows; elsewhere neither (development).
-function machineUi({ dir, log, env = process.env, platform = process.platform, lists, exclusive, recordRestored, notePending, dropPending, resetRestored, paused, lastDeliveryMs, resume, onPaired, quietReports, buttons, buttonsProblem, editButton }) {
+function machineUi({ dir, log, env = process.env, platform = process.platform, lists, exclusive, recordRestored, notePending, dropPending, resetRestored, paused, lastDeliveryMs, resume, checkNow, trouble, checkedAtMs, checking, version, onPaired, quietReports, buttons, buttonsProblem, editButton }) {
   const noBrowser = env.COURIER_NO_BROWSER === '1';
   return startUi({
     dir,
@@ -174,6 +195,11 @@ function machineUi({ dir, log, env = process.env, platform = process.platform, l
     paused,
     lastDeliveryMs,
     resume,
+    checkNow,
+    trouble,
+    checkedAtMs,
+    checking,
+    version,
     onPaired,
     quietReports,
     buttons,

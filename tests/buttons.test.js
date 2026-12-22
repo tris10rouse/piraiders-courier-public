@@ -547,7 +547,7 @@ function fakePage(screen, answers) {
       if (opts && opts.method === 'POST') { posts.push([url, JSON.parse(opts.body)]); return { json: async () => answers(url, JSON.parse(opts.body)) }; }
       return { json: async () => ({ ok: true, screen }) };
     },
-    setTimeout: () => 0, confirm: () => true, console,
+    setTimeout: () => 0, setInterval: () => 0, confirm: () => true, console,
   };
   vm.createContext(ctx);
   vm.runInContext(script, ctx);

@@ -85,7 +85,8 @@ not on the network.
 space left after. Nothing is copied. Check the hype video for the upcoming game is under **Videos** (the courier takes every video on the arena's
 playback system; one with no Daktronics button yet is copied in and waits for its button).
 
-Then press **Start delivering**. The tray dot turns green (or red with a reason: write the reason down).
+Then press **Start delivering**. The tray dot turns green (or red with a reason: write the reason down). The bottom of
+**Jobs and folders…** shows the version and when it last checked.
 
 **Tell us:**
 - Whether pairing worked, or the words it showed instead. If it never pairs, the district may block the Windows
@@ -97,7 +98,7 @@ Then press **Start delivering**. The tray dot turns green (or red with a reason:
 ## 4. One real hype video delivered
 
 1. Close the Daktronics player's playlist that uses the hype video (nothing playing it).
-2. Wait up to 10 minutes. A pop-up says the video was delivered, naming the button, the size and the folder. Right-click
+2. Wait up to 10 minutes, or right-click the tray dot › **Check now**. A pop-up says the video was delivered, naming the button, the size and the folder. Right-click
    the tray dot › **Recent deliveries** shows it too.
 3. In the Scheduler, the hype card's **Copied to the drive** ticks itself, and the Arena laptop row shows last heard
    and free space.
@@ -119,10 +120,10 @@ The courier must never replace a file the Daktronics player has open. We need to
 
 1. In the Daktronics software, start the hype video playing (or load it so it is ready to play), and leave it.
 2. In the Scheduler, publish a new version of that hype video to the arena's playback system (any small change).
-3. Wait 10 minutes, then right-click the tray dot › **Recent deliveries**.
+3. Right-click the tray dot › **Check now**, then look at **Recent deliveries**.
 4. It should say "The file there now is open or playing. It tries again by itself.", and the video keeps playing
    on the screens.
-5. Stop the video in Daktronics and close it. Within 10 minutes the new version should be delivered.
+5. Stop the video in Daktronics and close it. Press **Check now**: the new version should be delivered.
 6. Right-click the tray dot › **Restore a previous version…**: the version it replaced is listed there.
 
 **Tell us:**

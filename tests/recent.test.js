@@ -173,8 +173,8 @@ test('ui: Pause until tomorrow from the tray, then resume; pop-ups go to the tra
   const r = rule.addOutcomes(null, [out({ ok: true, code: 'DELIVERED' })], local(16, 10));
   await recentStore.saveRecent(dir, r.state);
   const opened = [];
-  let resumed = 0;
-  const ui = startUi({ dir, log, now: () => local(21), resume: () => resumed++, opener: url => { opened.push(url); return true; },
+  let resumed = 0, checks = 0;
+  const ui = startUi({ dir, log, now: () => local(21), resume: () => resumed++, checkNow: async () => { checks++; return { ran: true, waiting: 0, news: [] }; }, opener: url => { opened.push(url); return true; },
     trayCommand: { file: process.execPath, args: [FAKE, record, 'pause', '-'] } });
   await ui.start();
   try {
@@ -193,8 +193,17 @@ test('ui: Pause until tomorrow from the tray, then resume; pop-ups go to the tra
     assert.equal(ui.notify(r.news), 1);
     const note = await waitFor(() => readRecord(record).find(m => m.type === 'notify'));
     assert.deepEqual(note, { type: 'notify', title: 'PiRaiders Courier', text: 'Delivered: Girls Basketball Hype (3.1 GB)\n' + folder });
+    // Check now, from the tray and from the window: one pass, and the tray's press is always answered.
+    await ui.checkFromTray();
+    assert.equal(checks, 1);
+    assert.ok(await waitFor(() => readRecord(record).some(m => m.type === 'notify' && m.text === 'Checked. Everything is up to date.')));
+    ui.alert('DRIVE_GONE');
+    assert.ok(await waitFor(() => readRecord(record).some(m => m.type === 'notify' && /^Google Drive isn’t running/.test(m.text))));
     // The window's Recent deliveries screen.
     const port = ui.window.port(), key = opened[0].split('/')[3];
+    const pressed = await req(port, 'POST', `/${key}/api/check`, { origin: `http://127.0.0.1:${port}`, body: {} });
+    assert.equal(pressed.json.screen.checked, 'Checking now…');
+    assert.ok(await waitFor(() => checks === 2));
     const got = await req(port, 'GET', `/${key}/api/recent`);
     assert.equal(got.json.screen.machine, 'Arena laptop');
     assert.deepEqual(got.json.screen.items.map(i => [i.label, i.words]), [['Girls Basketball Hype', 'Delivered (3.1 GB)']]);
