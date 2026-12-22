@@ -50,7 +50,19 @@ function freeBytes(folder) {
 
 async function sameDrive(a, b) { return (await fsp.stat(a)).dev === (await fsp.stat(b)).dev; }
 
-const DEFAULT_HOOKS = { fileInUse, freeBytes, sameDrive, beforeSwap: () => {}, betweenRenames: () => {} };
+// A player that repeats a video lets go of it for a moment between rounds, so one look can find it free. Before a swap it
+// must be free at every one of FREE_LOOKS looks, FREE_GAP_MS apart.
+const FREE_LOOKS = 4, FREE_GAP_MS = 400;
+const wait = ms => new Promise(r => setTimeout(r, process.platform === 'win32' ? ms : 0));   // no lock to look for elsewhere
+async function staysFree(file, hooks) {
+  for (let i = 0; i < FREE_LOOKS; i++) {
+    if (i) await hooks.wait(FREE_GAP_MS);
+    if (hooks.fileInUse(file)) return false;
+  }
+  return true;
+}
+
+const DEFAULT_HOOKS = { fileInUse, freeBytes, sameDrive, wait, beforeSwap: () => {}, betweenRenames: () => {} };
 const hooksOf = h => ({ ...DEFAULT_HOOKS, ...(h || {}) });
 const IN_USE_CODES = new Set(['EBUSY', 'EPERM', 'EACCES']);
 
@@ -243,6 +255,7 @@ async function deliver(opts) {
     const checked = await hashes(tmp), was = await fsp.stat(tmp);
 
     await hooks.beforeSwap();
+    if (cur && !(await staysFree(real, hooks))) { await unlinkQuiet(tmp); return out(false, 'FILE_IN_USE'); }
     if (opts.stillGo && !(await opts.stillGo())) { if (!opts.keepNew) await unlinkQuiet(tmp); return out(false, 'HELD'); }
     if (cur) {
       if (hooks.fileInUse(real)) { await unlinkQuiet(tmp); return out(false, 'FILE_IN_USE'); }

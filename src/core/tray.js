@@ -104,7 +104,7 @@ const pausedWords = untilMs => 'Paused until ' + hourWords(untilMs);
 // settingsProblem: loadSettings' code or null; states: checkJobs' [{ job, state }]; paused: the pass's pause code or null.
 // more (C-021): { himPausedUntilMs, lastDeliveryMs, nowMs }: his Pause until tomorrow (a problem still shows red
 // first), and the last real copy for the status line.
-// more.trouble: what keeps files from arriving now, or null: red, after a job's own problem.
+// more.trouble: what keeps files from arriving now, or null: red, after a job's own problem (Google Drive gone: before it).
 // more.setupDone (row C-019): false while the guided setup hasn't reached Start delivering (no setup.json), so nothing
 // is delivered yet: red, "Not set up yet", after a settings problem.
 function trayState(settings, settingsProblem, states, paused = null, more = {}) {
@@ -124,6 +124,8 @@ function problemState(settings, settingsProblem, states, paused, more = {}) {
   if (!settings || !settings.machineType || more.setupDone === false) return { colour: 'red', reason: 'Not set up yet', problems: 1 + extra };
   if (pausedWords) return { colour: 'red', reason: pausedWords, problems: problems.length + 1 };
   const trouble = more.trouble || null;
+  // Without Google Drive nothing arrives for any job, so it is said before one job's own folder.
+  if (trouble && trouble.code === 'DRIVE_GONE') return { colour: 'red', reason: troubleWords(trouble), problems: problems.length + 1 };
   if (!problems.length && trouble) return { colour: 'red', reason: troubleWords(trouble), problems: trouble.count };
   if (!problems.length) return { colour: 'green', reason: null, problems: 0 };
   const first = problems[0];
