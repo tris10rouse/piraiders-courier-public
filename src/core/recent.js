@@ -21,10 +21,12 @@ const NAME_MAX = 120;
 const TITLE = 'PiRaiders Courier';
 
 // Why a file couldn't be delivered, in his words (report-2's closed delivery_failed codes; any other: the last one).
+// DRIVE_FOLDER_MISSING is this machine's own: the report says FOLDER_MISSING for both places, his window says which.
 const FAIL_WORDS = Object.freeze({
   SYNC_TIMEOUT: 'Drive hasn’t finished syncing it. It keeps trying.',
   CHECKSUM_MISMATCH: 'The copy in Drive doesn’t match the Scheduler’s list. It keeps trying.',
-  FOLDER_MISSING: 'A folder it needs is gone.',
+  FOLDER_MISSING: 'The job’s folder on this computer is gone.',
+  DRIVE_FOLDER_MISSING: 'Its folder in Google Drive is missing or was renamed.',
   FOLDER_NOT_WRITABLE: 'The courier can’t write in the job’s folder.',
   FILE_IN_USE: 'The file there now is open or playing. It tries again by itself.',
   NO_SPACE: 'There isn’t enough free space. Nothing was copied.',

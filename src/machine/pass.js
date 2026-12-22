@@ -50,6 +50,7 @@ const updateStore = require('./update.js');
 
 const PASS_MS = 10 * 60 * 1000;
 const LIST_CHECK_MS = 60 * 1000;
+const isDir = p => { try { return fs.statSync(p).isDirectory(); } catch { return false; } };
 const jobIndex = job => jobs.JOB_IDS.indexOf(job);
 
 // One copy at a time across the pass and the window's Restore (they would share "<name>.courier-new").
@@ -92,6 +93,8 @@ function createPass({ dir, log = () => {}, now = () => Date.now(), loadSetup, lo
   });
   let lastProblem = null;
   const noSpaceJobs = new Set();
+  // What keeps files from arriving now (src/core/pass.js troubleNow), and when a pass last looked at everything.
+  let trouble = null, troubleSince = {}, checkedAtMs = null, driveGoneMs = null, driveTold = false;
   // Why deliveries are paused (row C-023), for the tray and the window: RESTORED_DAMAGED while restored.json does not
   // read (his restores may be in it), RESTORE_PENDING while a restore record is not saved yet
   // (restored.pending.json, src/machine/copy.js), else null. Checked after each pass and each change to those files.
@@ -266,6 +269,7 @@ function createPass({ dir, log = () => {}, now = () => Date.now(), loadSetup, lo
   }
 
   async function readLists(setup, nowMs) {
+    const badLists = [];
     for (const b of Object.keys(applied)) if (!setup.boards.includes(b)) { delete applied[b]; delete trackers[b]; }
     for (const b of Object.keys(readAt)) if (!setup.boards.includes(b)) delete readAt[b];
     await loadSaved(setup);
@@ -283,6 +287,7 @@ function createPass({ dir, log = () => {}, now = () => Date.now(), loadSetup, lo
         seen = core.listProblemClear(seen, b);
         readAt[b] = now();
       } else {
+        badLists.push(b);
         const x = core.listProblemLog(seen, b, r.sha256 || r.result, nowMs);
         seen = x.seen;
         if (x.log) log(decide.listLogCode(r.result), i);
@@ -291,7 +296,7 @@ function createPass({ dir, log = () => {}, now = () => Date.now(), loadSetup, lo
     if (updateStore.readsDue(readsWritten, readAt)) {
       try { updateStore.saveReads(dir, readAt); readsWritten = Object.assign({}, readAt); } catch { log('READS_SAVE_FAILED'); }
     }
-    return setup.boards.filter(b => applied[b]).map(b => applied[b]);
+    return { boards: setup.boards.filter(b => applied[b]).map(b => applied[b]), badLists };
   }
 
   // The update check's view (C-039, updates.md I2): the boards this machine serves, the newest list applied for each
@@ -375,7 +380,11 @@ function createPass({ dir, log = () => {}, now = () => Date.now(), loadSetup, lo
     const say = async promise => { const a = await promise; answers.push(a); return a; };
 
     const himPaused = himPausedAt(nowMs);
-    const boards = await readLists(setup, nowMs);
+    // Drive for desktop not running or not signed in: its letter, or the folder on it, isn't there.
+    const driveGone = !isDir(path.join(setupStore.exchangeDir(setup.root), 'To Boards'));
+    driveGoneMs = driveGone ? (driveGoneMs === null ? nowMs : driveGoneMs) : null;
+    if (!driveGone) driveTold = false;
+    const { boards, badLists } = await readLists(setup, nowMs);
     if (boards.length && w) await say(w.boardListReceived());
     // Previous's index is shared with the window's Restore: changed only inside the copy lock.
     await exclusive(async () => {
@@ -388,7 +397,7 @@ function createPass({ dir, log = () => {}, now = () => Date.now(), loadSetup, lo
     const states = check(settings);
     const waiting = {}, free = {};
     const counts = { delivered: 0, failed: 0, waiting: 0 };
-    const outcomes = [], keep = new Set();
+    const outcomes = [], keep = new Set(), fails = [];
     if (problem) {
       // A settings file that doesn't read: nothing is copied or reported as untaken (it would say every job is off).
       log('PASS_NO_SETTINGS');
@@ -414,6 +423,7 @@ function createPass({ dir, log = () => {}, now = () => Date.now(), loadSetup, lo
       for (const b of boards) {
         const entries = {};
         for (const p of plans) if (p.b === b && p.step.action === 'read') entries[p.e.fileKey] = b.entries[p.e.fileKey];
+        if (driveGone) { for (const p of plans) if (p.b === b && p.step.action === 'read') p.read = { status: 'waiting' }; continue; }
         const r = await machine.checkEntries({ root: setup.root, applied: { doc: b.doc, entries }, tracker: trackers[b.boardKey] || {}, nowMs, hooks: hooks.observe });
         trackers[b.boardKey] = core.pruneTracker(r.tracker, [b.doc]);
         for (const p of plans) if (p.b === b && p.step.action === 'read') p.read = r.results[p.e.fileKey];
@@ -435,7 +445,9 @@ function createPass({ dir, log = () => {}, now = () => Date.now(), loadSetup, lo
         const told = { job: p.job, savedName: p.savedAs, buttonName: p.e.button ? p.e.button.buttonName : null, fileKey: p.e.fileKey, version: p.e.version };
         const fail = async (code, sendIt = true) => {
           counts.failed++;
-          if (p.job) outcomes.push({ ...told, ok: false, code });
+          const here = p.read && p.read.code === code && code === 'FOLDER_MISSING' ? 'DRIVE_FOLDER_MISSING' : code;
+          if (p.job) { outcomes.push({ ...told, ok: false, code: here }); fails.push({ job: p.job, fileKey: p.e.fileKey, version: p.e.version, code: here }); }
+          else if (code === 'SEVERAL_FILES' && jobOf(p.e)) fails.push({ job: jobOf(p.e), fileKey: p.e.fileKey, version: p.e.version, code });
           if (sendIt && w) await say(w.deliveryFailed(delivery, code));
         };
         const step = p.step;
@@ -490,10 +502,18 @@ function createPass({ dir, log = () => {}, now = () => Date.now(), loadSetup, lo
       recentState = got.state;
       if (news.length) await recentStore.saveRecent(dir, got.state);
     } catch { log('RECENT_FAILED'); }
+    const t = decide.troubleNow({ driveGone, badLists, fails, since: troubleSince, nowMs });
+    if ((t.trouble && t.trouble.code) !== (trouble && trouble.code)) log(t.trouble ? 'TROUBLE_' + t.trouble.code.replace('DRIVE', 'SOURCE') : 'TROUBLE_OVER', t.trouble ? t.trouble.count : 0);
+    trouble = t.trouble;
+    troubleSince = t.since;
+    if (!driveGone) checkedAtMs = now();
+    // Said once in a pop-up when Drive stays away (at sign-in it often starts a little after the courier).
+    const alert = driveGone && !driveTold && nowMs - driveGoneMs >= PASS_MS - LIST_CHECK_MS ? 'DRIVE_GONE' : null;
+    if (alert) driveTold = true;
     const failedReports = answers.filter(a => !a || a.ok === false).length;
     if (failedReports) log('REPORT_FAILED', failedReports);
     log('PASS_DONE', counts.delivered, counts.failed, counts.waiting);
-    return { ran: true, ...counts, reportsFailed: failedReports, paused: himPaused, news };
+    return { ran: true, ...counts, reportsFailed: failedReports, paused: himPaused, news, ...(alert ? { alert } : {}) };
   }
 
   // One pass at a time: asked again while one runs, one more pass follows it.
@@ -505,7 +525,7 @@ function createPass({ dir, log = () => {}, now = () => Date.now(), loadSetup, lo
       do {
         again = false;
         while (quiet) await quiet.catch(() => {});
-        try { last = await runOnce(); } catch { log('PASS_FAILED'); last = { ran: false, failed: true }; }
+        try { last = await runOnce(); } catch { log('PASS_FAILED'); trouble = { code: 'PASS_FAILED', job: null, count: 1 }; last = { ran: false, failed: true }; }
         try { onDone(last); } catch { /* the tray redraws on its own timer too */ }
       } while (again);
       running = null;
@@ -594,7 +614,7 @@ function createPass({ dir, log = () => {}, now = () => Date.now(), loadSetup, lo
   const busy = () => !!running;
 
   return { start, stop, trigger, runOnce, listsChanged, forgetWriter, withoutWriter, forInstall, forUpdate, busy, exclusive, notePending, recordRestored, dropPending, resetRestored,
-    paused: () => pause, checkPause, buttons: () => buttonViews, buttonsLive, buttonsProblem: () => buttonsProblem, editButton, lists: () => Object.values(applied).map(a => a.doc),
+    paused: () => pause, trouble: () => trouble, checkedAtMs: () => checkedAtMs, checkPause, buttons: () => buttonViews, buttonsLive, buttonsProblem: () => buttonsProblem, editButton, lists: () => Object.values(applied).map(a => a.doc),
     recent: async () => (recentState = await recentStore.loadRecent(dir)),
     lastDeliveryMs: () => (recentState ? recentRule.lastDeliveryMs(recentState) : null) };
 }

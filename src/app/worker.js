@@ -32,11 +32,12 @@ let ui = null;
 const pass = createPass({ dir, log, onDone: last => {
   if (!ui) return;
   try { ui.refresh(); } catch { log('REFRESH_FAILED'); }
-  try { ui.notify(last && last.news); } catch { log('POPUPS_FAILED'); }
+  try { ui.notify(last && last.news); if (last && last.alert) ui.alert(last.alert); } catch { log('POPUPS_FAILED'); }
 } });
 ui = machineUi({ dir, log, lists: pass.lists, exclusive: pass.exclusive, recordRestored: pass.recordRestored,
   notePending: pass.notePending, dropPending: pass.dropPending, resetRestored: pass.resetRestored, paused: pass.paused,
-  lastDeliveryMs: pass.lastDeliveryMs, resume: () => { pass.trigger(); }, onPaired: () => { keyStore = null; pass.forgetWriter(); },
+  lastDeliveryMs: pass.lastDeliveryMs, resume: () => { pass.trigger(); }, trouble: pass.trouble, checkedAtMs: pass.checkedAtMs, checking: pass.busy, version: courierVersion(),
+  checkNow: () => { updater.look(); return pass.trigger(); }, onPaired: () => { keyStore = null; pass.forgetWriter(); },
   quietReports: fn => pass.withoutWriter(fn), buttons: pass.buttonsLive, buttonsProblem: pass.buttonsProblem, editButton: pass.editButton });
 let uiReady = false, showAsked = false;
 // Row C-019: the first worker the watcher starts opens the window on the guided setup while this machine isn't set up

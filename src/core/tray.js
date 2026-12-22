@@ -33,12 +33,30 @@ const PAUSE_WORDS = Object.freeze({
   RESTORED_DAMAGED: 'Deliveries are paused: the courier’s restore list is damaged',
   RESTORE_PENDING: 'Deliveries are paused: a restore isn’t saved yet',
 });
+// What keeps files from arriving (src/core/pass.js troubleNow), short enough for the tray's tip. A job's name goes in front.
+const TROUBLE_WORDS = Object.freeze({
+  DRIVE_GONE: 'Google Drive isn’t running or signed in',
+  LIST_UNREAD: 'a playback system’s list can’t be read',
+  PASS_FAILED: 'the last check didn’t finish',
+  NO_SPACE: 'not enough free space',
+  FILE_IN_USE: 'a file is open, so it can’t be replaced',
+  SYNC_TIMEOUT: 'Drive hasn’t finished syncing a file',
+  CHECKSUM_MISMATCH: 'a file in Drive doesn’t match the list',
+  DRIVE_FOLDER_MISSING: 'a file’s folder in Drive is missing',
+  SEVERAL_FILES: 'two files want the same name',
+  INTERNAL_ERROR: 'a file couldn’t be copied',
+});
+function troubleWords(t) {
+  const words = TROUBLE_WORDS[t.code] || TROUBLE_WORDS.INTERNAL_ERROR;
+  return (t.job ? jobName(t.job) + ': ' + words : words[0].toUpperCase() + words.slice(1)) + (t.count > 1 ? ` (and ${t.count - 1} more)` : '');
+}
 const PAUSE_BUTTON = 'Keep the files as they are now and carry on';
 const PAUSE_EXPLAIN = 'Nothing on this machine changes. A file that differs from the Scheduler’s list now stays as it is until a newer version is published; everything else is delivered as usual.';
 
 // The menu, in the deck's order. `ready` says which screens are built; the rest show greyed until their rows land
 // (C-018 to C-021). Ids are what the helper sends back when one is clicked.
 const MENU = Object.freeze([
+  { id: 'check', label: 'Check now' },
   { id: 'jobs', label: 'Jobs and folders…' },
   { id: 'buttons', label: 'Buttons…' },
   { id: 'practice', label: 'Practice run' },
@@ -46,12 +64,12 @@ const MENU = Object.freeze([
   { id: 'restore', label: 'Restore a previous version…' },
   { id: 'recent', label: 'Recent deliveries' },
 ]);
-const READY = Object.freeze(['jobs', 'buttons', 'practice', 'pause', 'restore', 'recent']);
+const READY = Object.freeze(['check', 'jobs', 'buttons', 'practice', 'pause', 'restore', 'recent']);
 // Pause until tomorrow (row C-021): the menu item says how to undo it while it holds.
 const RESUME_LABEL = 'Resume deliveries now';
 const MENU_IDS = Object.freeze(MENU.map(m => m.id));
 // Screens the window can open on: the menu's, and the guided setup (row C-019).
-const SCREEN_IDS = Object.freeze([...MENU_IDS, 'setup']);
+const SCREEN_IDS = Object.freeze([...MENU_IDS.filter(id => id !== 'check' && id !== 'pause'), 'setup']);
 
 const machineName = type => (type && MACHINE_NAMES[type]) || 'Not set up';
 const jobName = id => (jobs.JOBS.find(j => j.id === id) || { name: id }).name;
@@ -85,6 +103,7 @@ const pausedWords = untilMs => 'Paused until ' + hourWords(untilMs);
 // settingsProblem: loadSettings' code or null; states: checkJobs' [{ job, state }]; paused: the pass's pause code or null.
 // more (C-021): { himPausedUntilMs, lastDeliveryMs, nowMs }: his Pause until tomorrow (a problem still shows red
 // first), and the last real copy for the status line.
+// more.trouble: what keeps files from arriving now, or null: red, after a job's own problem.
 // more.setupDone (row C-019): false while the guided setup hasn't reached Start delivering (no setup.json), so nothing
 // is delivered yet: red, "Not set up yet", after a settings problem.
 function trayState(settings, settingsProblem, states, paused = null, more = {}) {
@@ -103,6 +122,8 @@ function problemState(settings, settingsProblem, states, paused, more = {}) {
   if (settingsProblem && SETTINGS_WORDS[settingsProblem]) return { colour: 'red', reason: SETTINGS_WORDS[settingsProblem], problems: problems.length + 1 + extra };
   if (!settings || !settings.machineType || more.setupDone === false) return { colour: 'red', reason: 'Not set up yet', problems: 1 + extra };
   if (pausedWords) return { colour: 'red', reason: pausedWords, problems: problems.length + 1 };
+  const trouble = more.trouble || null;
+  if (!problems.length && trouble) return { colour: 'red', reason: troubleWords(trouble), problems: trouble.count };
   if (!problems.length) return { colour: 'green', reason: null, problems: 0 };
   const first = problems[0];
   const words = jobName(first.job) + ': ' + (PROBLEM_WORDS[first.state] || 'needs a look');
@@ -148,6 +169,20 @@ const DRIVE_WORDS = Object.freeze({
 });
 const driveNote = (root, platform) => (jobs.driveSetting(root, platform) === 'mirror' ? DRIVE_WORDS.mirror : null);
 
+// "Last checked 4:10 pm", or that it is looking now; null when not known (no pass yet, or not set up).
+function checkedWords(more) {
+  if (more.checking) return 'Checking now…';
+  return Number.isSafeInteger(more.checkedAtMs) ? 'Last checked ' + clockWords(more.checkedAtMs, more.nowMs) : null;
+}
+
+// What Check now answers, when the check brought nothing of its own to say. last: what the pass returned.
+function checkWords(st, last, more) {
+  if (last && last.paused && Number.isSafeInteger(more.himPausedUntilMs)) return pausedWords(more.himPausedUntilMs) + '. Nothing is copied until then.';
+  if (st.colour === 'red') return st.reason + '.';
+  if (last && last.waiting) return 'Checked. ' + last.waiting + (last.waiting === 1 ? ' file is' : ' files are') + ' waiting for Drive or for a game to end.';
+  return 'Checked. Everything is up to date.';
+}
+
 function jobsScreen(settings, settingsProblem, states, paused = null, more = {}) {
   const st = trayState(settings, settingsProblem, states, paused, more);
   const byId = new Map((states || []).map(s => [s.job, s.state]));
@@ -155,6 +190,8 @@ function jobsScreen(settings, settingsProblem, states, paused = null, more = {})
     machine: machineName(settings && settings.machineType),
     status: st.colour === 'green' ? runningWords(more) : st.reason,
     colour: st.colour,
+    checked: checkedWords(more),
+    version: typeof more.version === 'string' ? more.version : null,
     paused: paused && PAUSE_WORDS[paused] ? { code: paused, words: PAUSE_WORDS[paused], button: PAUSE_BUTTON, explain: PAUSE_EXPLAIN } : null,
     driveNote: driveNote(more.root, more.platform),
     jobs: jobs.JOBS.map(j => {
@@ -330,6 +367,6 @@ module.exports = {
   PAUSE_WORDS, PAUSE_BUTTON, PAUSE_EXPLAIN, RESET_WORDS,
   buttonsScreen, buttonWords, BUTTON_WORDS, CHECK_WORDS, SYNC_WORDS, BUTTONS_PROBLEM_WORDS, BUTTON_JOB_IDS,
   restoreScreen, restoreBlock, versionCheck, restoreWords, RESTORE_WORDS, RESTORE_WHY, GAME_ON_WORDS,
-  trayState, trayView, jobsScreen, driveNote, DRIVE_WORDS, machineName, jobName, clip,
+  trayState, trayView, jobsScreen, troubleWords, TROUBLE_WORDS, checkedWords, checkWords, driveNote, DRIVE_WORDS, machineName, jobName, clip,
   MENU, MENU_IDS, SCREEN_IDS, READY, MACHINE_NAMES, PROBLEM_WORDS, JOB_HINTS, STATE_WORDS, TIP_MAX, TITLE,
 };

@@ -111,12 +111,18 @@ async function call(path, body) {
   return r.json();
 }
 
+const shown = {};   // each live screen as last drawn (lookAgain)
 function drawJobs(sc, said) {
+  shown.jobs = JSON.stringify(sc);
   document.getElementById('title').textContent = 'PiRaiders Courier · ' + sc.machine + ' · Jobs';
   const main = document.getElementById('main');
   main.replaceChildren();
   const st = el('p', 'status');
   st.append(el('span', 'dot' + (sc.colour === 'green' ? ' green' : sc.colour === 'paused' ? ' paused' : '')), el('span', null, sc.status));
+  const now = el('button', null, 'Check now');
+  now.disabled = sc.setupNeeded || sc.checked === 'Checking now…';
+  now.addEventListener('click', () => act('check', {}, now, false));
+  st.append(now);
   main.append(st);
   if (said) main.append(el('p', 'said ' + (said.ok ? 'ok' : 'bad'), said.words));
   if (sc.setupNeeded) {
@@ -163,6 +169,7 @@ function drawJobs(sc, said) {
     main.append(row);
   }
   main.append(el('p', 'note', 'Media that no job here covers is skipped. The folder picker opens on this machine; your choice is saved at once.'));
+  main.append(el('p', 'note', [sc.checked, sc.version ? 'Version ' + sc.version : null].filter(Boolean).join(' · ')));
 }
 
 const dayOf = ms => new Date(ms).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' });
@@ -198,6 +205,7 @@ const whenOf = ms => new Date(ms).toLocaleString('en-US', { weekday: 'short', mo
 
 // Recent deliveries (row C-021): the newest first, each in his words; on this machine only.
 function drawRecent(sc) {
+  shown.recent = JSON.stringify(sc);
   document.getElementById('title').textContent = 'PiRaiders Courier · ' + sc.machine + ' · Recent deliveries';
   const main = document.getElementById('main');
   main.replaceChildren();
@@ -256,6 +264,7 @@ function step(n, title, done, waiting) {
 }
 
 function drawSetup(sc, said) {
+  shown.setup = JSON.stringify(sc);
   document.getElementById('title').textContent = 'PiRaiders Courier · Set up this machine';
   const main = document.getElementById('main');
   main.replaceChildren();
@@ -557,20 +566,35 @@ async function setupAct(path, body, control) {
   return r;
 }
 
-async function act(path, body, button) {
+async function act(path, body, button, saves = true) {
   if (busy) return;
   busy = true;
   button.disabled = true;
   try {
     const r = await call(path, body);
     if (r.screen) drawJobs(r.screen);
-    if (r.ok) flashSaved();
+    if (r.ok) { if (saves) flashSaved(); }
     else if (/^SETTINGS_/.test(r.code || '')) document.getElementById('main').prepend(el('p', 'problem', 'The courier’s settings need attention, so nothing was changed.'));
     else if (r.code === 'FOLDER_REFUSED') document.getElementById('main').prepend(el('p', 'problem', 'Choose a folder on this computer, not on the network.'));
   } catch (e) {
     document.getElementById('main').prepend(el('p', 'problem', 'The courier didn’t answer. Open it again from the tray icon.'));
   } finally { busy = false; button.disabled = false; }
 }
+
+// Screens that show what is happening look again by themselves and are drawn again only when something changed. Setup:
+// the playback systems and this machine's folder arrive when Google Drive brings them. Never while he is typing.
+const LIVE = { jobs: drawJobs, recent: drawRecent, setup: drawSetup };
+async function lookAgain() {
+  const id = location.hash.slice(1) || 'jobs';
+  const typing = document.activeElement && document.activeElement.matches('input[type=text], select');
+  if (!LIVE[id] || busy || typing || document.hidden) return;
+  try {
+    const r = await call(id), text = JSON.stringify(r.screen);
+    if (busy || (location.hash.slice(1) || 'jobs') !== id || shown[id] === text) return;
+    LIVE[id](r.screen);
+  } catch (e) { /* the next look, or his next click, says so */ }
+}
+setInterval(lookAgain, 5000);
 
 async function show() {
   const id = location.hash.slice(1) || 'jobs';

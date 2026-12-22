@@ -52,9 +52,33 @@ test('tray: the menu is the deck\'s, in its order; only built screens can be cli
   assert.equal(v.title, 'PiRaiders Courier · Arena laptop');
   assert.equal(v.status, 'Running');
   assert.equal(v.tip, 'PiRaiders Courier: Running');
-  assert.deepEqual(v.items.map(i => i.label), ['Jobs and folders…', 'Buttons…', 'Practice run', 'Pause until tomorrow', 'Restore a previous version…', 'Recent deliveries']);
-  assert.deepEqual(v.items.filter(i => i.enabled).map(i => i.id), ['jobs', 'buttons', 'practice', 'pause', 'restore', 'recent']);
+  assert.deepEqual(v.items.map(i => i.label), ['Check now', 'Jobs and folders…', 'Buttons…', 'Practice run', 'Pause until tomorrow', 'Restore a previous version…', 'Recent deliveries']);
+  assert.deepEqual(v.items.filter(i => i.enabled).map(i => i.id), ['check', 'jobs', 'buttons', 'practice', 'pause', 'restore', 'recent']);
   assert.equal(tray.trayView(jobs.defaultSettings('stadium_daktronics_pc'), null, []).title, 'PiRaiders Courier · Stadium Daktronics PC');
+});
+
+test('tray: files not arriving turn the dot red with why; every reason fits the tip', () => {
+  const ok = states({ hype_videos: 'ok', game_night_stills: 'ok', logos: 'ok' });
+  const t = (trouble, more = {}) => tray.trayView(arena(), null, ok, null, { trouble, ...more });
+  const gone = t({ code: 'DRIVE_GONE', job: null, count: 1 });
+  assert.equal(gone.colour, 'red');
+  assert.equal(gone.status, 'Google Drive isn’t running or signed in');
+  assert.equal(t({ code: 'NO_SPACE', job: 'hype_videos', count: 3 }).status, 'Videos: not enough free space (and 2 more)');
+  assert.equal(t(null).colour, 'green');
+  assert.equal(t({ code: 'DRIVE_GONE', job: null, count: 1 }, { himPausedUntilMs: 2e12, nowMs: 1e12 }).colour, 'red', 'a problem shows red first');
+  for (const code of Object.keys(tray.TROUBLE_WORDS)) for (const job of [null, ...jobs.JOB_IDS]) {
+    if (!job) assert.ok(tray.troubleWords({ code, job, count: 1 }).length <= tray.TIP_MAX - 'PiRaiders Courier: '.length, code);
+    assert.ok(t({ code, job, count: 12 }).tip.length <= tray.TIP_MAX);
+  }
+  const at = new Date(2026, 11, 4, 16, 10).getTime();
+  const sc = tray.jobsScreen(arena(), null, ok, null, { checkedAtMs: at, nowMs: at + 60e3, version: '0.2.0-build.9' });
+  assert.equal(sc.checked, 'Last checked 4:10 pm');
+  assert.equal(sc.version, '0.2.0-build.9');
+  assert.equal(tray.jobsScreen(arena(), null, ok, null, { checking: true }).checked, 'Checking now…');
+  const green = { colour: 'green' };
+  assert.equal(tray.checkWords(green, { waiting: 0 }, {}), 'Checked. Everything is up to date.');
+  assert.match(tray.checkWords(green, { waiting: 2 }, {}), /2 files are waiting/);
+  assert.equal(tray.checkWords({ colour: 'red', reason: 'X' }, { waiting: 2 }, {}), 'X.');
 });
 
 test('tray: the tip fits Windows\' 63 characters, and never carries a folder', () => {

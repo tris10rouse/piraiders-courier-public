@@ -607,6 +607,53 @@ test('pass: refused, untaken, folder problems and Drive sync are reported by the
   cleanLogs(w.log);
 });
 
+test('pass: trouble says why files are not arriving, and ends when they do', async () => {
+  const w = world();
+  const e = entry({ text: 'one', fileKey: 'EF0001', name: 'a.mp4', drivePath: 'Hype Videos/a.mp4' });
+  w.list('BD0001', 12, [e]);
+  assert.equal(w.pass.checkedAtMs(), null);
+  await w.pass.runOnce();
+  assert.equal(w.pass.trouble(), null);
+  assert.equal(w.pass.checkedAtMs(), w.now);
+  // Google Drive goes away: said at once on the dot, one pop-up when it lasts, and no failure for each file.
+  const away = w.root + '-away', checked = w.now;
+  fs.renameSync(w.root, away);
+  w.writer.calls.length = 0;
+  w.now += 60e3;
+  assert.equal((await w.pass.runOnce()).alert, undefined);
+  assert.equal(w.pass.trouble().code, 'DRIVE_GONE');
+  assert.equal(w.pass.checkedAtMs(), checked, 'a look without Drive is no check');
+  w.now += 10 * 60e3;
+  assert.equal((await w.pass.runOnce()).alert, 'DRIVE_GONE');
+  w.now += 10 * 60e3;
+  assert.equal((await w.pass.runOnce()).alert, undefined, 'once');
+  assert.equal(w.writer.kinds('deliveryFailed').length, 0);
+  fs.renameSync(away, w.root);
+  await w.pass.runOnce();
+  assert.equal(w.pass.trouble(), null);
+  // The file's folder in Drive is gone: his window says Drive's, the report keeps its closed code.
+  w.list('BD0001', 13, [entry({ text: 'x', fileKey: 'EF0004', name: 'g.mp4', drivePath: 'Nowhere/g.mp4' })]);
+  fs.rmSync(path.join(w.root, 'Nowhere'), { recursive: true });
+  const r = await w.pass.runOnce();
+  assert.deepEqual(w.pass.trouble(), { code: 'DRIVE_FOLDER_MISSING', job: 'hype_videos', count: 1 });
+  assert.match(JSON.stringify(r.news), /DRIVE_FOLDER_MISSING/);
+  assert.equal(w.writer.kinds('deliveryFailed').at(-1)[2], 'FOLDER_MISSING');
+  cleanLogs(w.log);
+});
+
+test('pass: a full disk is trouble at once, an open file or an unread list only when it lasts', () => {
+  const core = require('../src/core/pass.js'), MIN = 60e3;
+  const f = code => ({ job: 'hype_videos', fileKey: 'EF0001', version: 2, code });
+  assert.equal(core.troubleNow({ fails: [f('NO_SPACE')], nowMs: 0 }).trouble.code, 'NO_SPACE');
+  let r = core.troubleNow({ fails: [f('FILE_IN_USE')], badLists: ['BD0001'], nowMs: 0 });
+  assert.equal(r.trouble, null);
+  r = core.troubleNow({ fails: [f('FILE_IN_USE')], badLists: ['BD0001'], since: r.since, nowMs: 15 * MIN });
+  assert.deepEqual(r.trouble, { code: 'LIST_UNREAD', job: null, count: 2 });
+  r = core.troubleNow({ since: r.since, nowMs: 16 * MIN });
+  assert.deepEqual([r.trouble, r.since], [null, {}]);
+  assert.equal(core.troubleNow({ fails: [f('FOLDER_MISSING')], nowMs: 0 }).trouble, null, 'the job check says it');
+});
+
 test('pass: no space is reported per job with everything waiting (D4), and cleared when the room comes back', async () => {
   let free = 10;
   const w = world({ hooks: { copy: { ...ROOM, freeBytes: () => free } } });

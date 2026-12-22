@@ -67,9 +67,32 @@ function heartbeat({ boards, applied, states, waiting, free, paused = false }) {
   };
 }
 
+// What keeps files from arriving, for the tray's dot. A job's own folder is the job check's (tray.js); this is the rest:
+//   driveGone  Google Drive's PiRaiders folder isn't there: DRIVE_GONE, alone (everything else follows from it)
+//   badLists   [boardKey] whose list could not be read: LIST_UNREAD once it has lasted TROUBLE_AFTER_MS
+//   fails      [{ job, fileKey, version, code }] this pass; an open file (FILE_IN_USE) is ordinary for a while, so it counts
+//              only once it has lasted TROUBLE_AFTER_MS, every other code at once
+//   since      what the last pass returned: { [key]: first seen }. A thing that is no longer wrong drops out.
+// Returns { trouble: { code, job, count } or null, since }: the first thing wrong and how many there are.
+const TROUBLE_AFTER_MS = 15 * 60 * 1000;
+const JOB_FOLDER_CODES = ['FOLDER_MISSING', 'FOLDER_NOT_WRITABLE'];
+function troubleNow({ driveGone = false, badLists = [], fails = [], since = {}, nowMs }) {
+  if (driveGone) return { trouble: { code: 'DRIVE_GONE', job: null, count: 1 }, since };
+  const next = {}, found = [];
+  const seen = (key, slow, item) => {
+    next[key] = Object.prototype.hasOwnProperty.call(since, key) ? since[key] : nowMs;
+    if (!slow || nowMs - next[key] >= TROUBLE_AFTER_MS) found.push(item);
+  };
+  for (const b of badLists) seen('list/' + b, true, { code: 'LIST_UNREAD', job: null });
+  for (const f of fails) {
+    if (!JOB_FOLDER_CODES.includes(f.code)) seen([f.job, f.fileKey, f.version, f.code].join('/'), f.code === 'FILE_IN_USE', { code: f.code, job: f.job });
+  }
+  return { trouble: found.length ? { ...found[0], count: found.length } : null, since: next };
+}
+
 // A list that was not applied, as a log code (hard rule 3: codes and counts only).
 function listLogCode(result) {
   return result.startsWith('LIST_') || result === 'NO_LIST' || result === 'DRIVE_FOLDER_INVALID' ? result : 'LIST_' + result;
 }
 
-module.exports = { beforeRead, afterRead, noSpaceTotals, heartbeat, listLogCode, MAX_WAITING };
+module.exports = { beforeRead, afterRead, noSpaceTotals, heartbeat, listLogCode, troubleNow, TROUBLE_AFTER_MS, MAX_WAITING };
