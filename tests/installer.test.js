@@ -290,3 +290,14 @@ test('update: install.js takes --update alone, and a hand install still removes 
 });
 
 });
+
+test('installer: a program folder Windows still holds for a moment is moved all the same', t => {
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), 'courier-ops-')), a = path.join(base, 'program'), b = path.join(base, 'program.old');
+  fs.mkdirSync(a);
+  const real = fs.renameSync;
+  let refused = 0;
+  t.mock.method(fs, 'renameSync', (x, y) => { if (refused < 3) { refused++; throw Object.assign(new Error('held'), { code: 'EPERM' }); } return real(x, y); });
+  require('../packaging/install.js').OPS.rename(a, b);
+  assert.equal(refused, 3);
+  assert.ok(fs.existsSync(b) && !fs.existsSync(a));
+});
