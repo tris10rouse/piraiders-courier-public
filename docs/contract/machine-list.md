@@ -20,8 +20,9 @@ a list of its own.
 - **O5. Reports.** Its courier reports about its own key. The Scheduler accepts that key from that row's machine only.
 - **O6. Updates.** Courier updates reach these rows as they reach a Daktronics Playback row.
 - **O7. The player.** On a TriCaster's list (Kind Switcher) each picture and video carries one more tag, the player picked for
-  it: `ddr1`, `ddr2`, `gfx1` or `gfx2`. Nothing picked: `ddr1` for a video, `gfx1` for a picture. A courier that adds media
-  to players uses it; with no such tag it uses the same defaults. An older courier ignores it. A 3Play's list has none.
+  it: `ddr1`, `ddr2`, `gfx1` or `gfx2`. Nothing picked: the default set on that row, which starts as `ddr1` for a video and
+  `gfx1` for a picture. A courier that adds media
+  to players uses it; with no such tag it uses `ddr1` for a video and `gfx1` for a picture. An older courier ignores it. A 3Play's list has none.
 
 Before the first real delivery, check on each machine which folder its software reads, which file types it takes, and that
 it is not disturbed while running. Until its folders are picked in Setup, the courier copies nothing.
