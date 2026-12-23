@@ -22,8 +22,8 @@ const KEY_ID = /^k[0-9]{1,4}$/;
 const MACHINES = Object.freeze([
   { id: 'arena_laptop', label: 'Arena laptop' },
   { id: 'stadium_daktronics_pc', label: 'Stadium Daktronics PC' },
-  { id: 'tricaster', label: 'TriCaster (later)' },
-  { id: 'replay', label: 'Replay (later)' },
+  { id: 'tricaster', label: 'TriCaster' },
+  { id: 'replay', label: '3Play' },
 ]);
 
 // The draft: { draftVersion: 1, root, boards, installationId }, each of the last three possibly empty.
@@ -101,6 +101,7 @@ const START_WORDS = Object.freeze({
   NO_MACHINE: 'Choose which machine this is first (step 1).',
   NO_ROOT: 'Choose the PiRaiders folder first (step 1).',
   NO_BOARDS: 'Tick at least one playback system this machine serves (step 1).',
+  NO_JOBS: 'This machine has no jobs switched on. Press its name in step 1 to switch them on.',
   JOB_FOLDERS: 'Choose a folder for every job that is on first (step 3).',
   SETTINGS_UNREADABLE: 'The courier’s settings need attention first: choose the machine again in step 1.',
   SETTINGS_INVALID: 'The courier’s settings need attention first: choose the machine again in step 1.',
@@ -114,6 +115,7 @@ function startBlock({ settings, settingsProblem, draft, states }) {
   if (!settings || !settings.machineType) return 'NO_MACHINE';
   if (!draft || !draft.root) return 'NO_ROOT';
   if (!draft.boards.length) return 'NO_BOARDS';
+  if (jobs.ownList(settings.machineType) && !jobs.JOB_IDS.some(id => settings.jobs[id].on)) return 'NO_JOBS';
   if (jobs.problems(states || []).length) return 'JOB_FOLDERS';
   return null;
 }
@@ -137,6 +139,9 @@ function setupScreen({ settings, settingsProblem, states, draft, done, found, ro
     driveHint: tray.DRIVE_WORDS.stream,
     driveNote: tray.driveNote(d.root, platform),
     boards: (found || []).map(f => ({ boardKey: f.boardKey, name: f.boardName || 'Playback system ' + f.boardKey + ' (its list can’t be read yet)', ticked: d.boards.includes(f.boardKey) })),
+    boardsHint: jobs.ownList(machineType)
+      ? 'Tick only this machine’s own name. If it isn’t here, press Pair… on its row in the Scheduler first (step 2 says where), then wait a minute for Google Drive:'
+      : 'Tick the playback systems this machine serves (as its row in the Scheduler says):',
     missingBoards: d.boards.filter(b => !(found || []).some(f => f.boardKey === b)).length,
     paired: step2 ? { keyId: paired.keyId } : null,
     leaves: leafChoices(leaves, d.installationId, nowMs),
@@ -197,7 +202,7 @@ function practiceScreen({ settings, items, drives, folders, nowMs }) {
   const skips = [];
   if (n('other_board')) skips.push(n('other_board') + ' (other playback systems)');
   if (n('not_taken')) skips.push(n('not_taken') + ' (no job on this machine takes them)');
-  if (n('refused')) skips.push(n('refused') + ' (two files for one button)');
+  if (n('refused')) skips.push(n('refused') + (jobs.ownList(settings && settings.machineType) ? ' (two files with one name)' : ' (two files for one button)'));
   if (n('outside')) skips.push(n('outside') + ' (in a Drive folder the courier never opens)');
   if (skips.length) lines.push('Would skip ' + skips.join(', ') + '.');
   return {

@@ -121,10 +121,16 @@ test('setup: the four steps, each done only when its part is chosen; Start deliv
   const states = s => jobs.JOB_IDS.map(id => ({ job: id, state: jobs.jobState(s.jobs[id], { exists: true, writable: true }) }));
   const none = jobs.defaultSettings(null);
   let sc = rule.setupScreen({ settings: none, settingsProblem: null, states: states(none), draft: null, done: false, found: [], rootOk: false, paired: null });
-  assert.deepEqual(sc.machines.map(m => m.label), ['Arena laptop', 'Stadium Daktronics PC', 'TriCaster (later)', 'Replay (later)']);
+  assert.deepEqual(sc.machines.map(m => m.label), ['Arena laptop', 'Stadium Daktronics PC', 'TriCaster', '3Play']);
   assert.deepEqual(sc.steps, { 1: false, 2: false, 3: false });
   assert.equal(sc.canStart, false);
   assert.equal(sc.startProblem, 'Choose which machine this is first (step 1).');
+  assert.match(sc.boardsHint, /^Tick the playback systems this machine serves/);
+  for (const t of ['tricaster', 'replay']) {
+    const own = rule.setupScreen({ settings: jobs.defaultSettings(t), settingsProblem: null, states: states(jobs.defaultSettings(t)), draft: null, done: false, found: [], rootOk: false, paired: null });
+    assert.match(own.boardsHint, /^Tick only this machine’s own name.*Pair… on its row in the Scheduler first/);
+    assert.deepEqual([own.jobs.map(j => j.name), own.canStart], [['Videos', 'Game-night stills'], false]);
+  }
   const s = jobs.defaultSettings('arena_laptop');
   const draft = { draftVersion: 1, root: 'G:\\My Drive\\PiRaiders', boards: ['BD0001'], installationId: null };
   const found = [{ boardKey: 'BD0001', boardName: 'East gym' }, { boardKey: 'BD0002', boardName: null }];
@@ -359,6 +365,16 @@ test('guided setup: a settings file that doesn\'t read is set aside by his machi
     sc = store.loadSettings(w.dir).settings;
     assert.deepEqual([sc.machineType, sc.jobs.school_colours.on, sc.jobs.logos.folder], ['arena_laptop', false, w.logos]);
     assert.equal((await win.post('setup/machine', { machineType: 'mainframe' })).ok, false);
+    // A TriCaster chosen before it had jobs: pressing it again switches them on. A job he switched off himself stays off.
+    const on = () => { const j = store.loadSettings(w.dir).settings.jobs; return jobs.JOB_IDS.filter(id => j[id].on); };
+    const old = jobs.defaultSettings('tricaster'); for (const id of jobs.JOB_IDS) old.jobs[id].on = false; old.jobs.hype_videos.folder = w.hype;
+    store.saveSettings(w.dir, old);
+    assert.equal(rule.startBlock({ settings: old, settingsProblem: null, draft: { root: w.root, boards: ['BD0012'] }, states: [] }), 'NO_JOBS');
+    await win.post('setup/machine', { machineType: 'tricaster' });
+    assert.deepEqual([on(), store.loadSettings(w.dir).settings.jobs.hype_videos.folder], [['hype_videos', 'game_night_stills'], w.hype]);
+    const one = store.loadSettings(w.dir).settings; one.jobs.hype_videos.on = false; store.saveSettings(w.dir, one);
+    await win.post('setup/machine', { machineType: 'tricaster' });
+    assert.deepEqual(on(), ['game_night_stills']);
   } finally { await win.close(); }
 });
 

@@ -55,8 +55,8 @@ test('jobs: default jobs per machine type', () => {
   const on = t => jobs.JOB_IDS.filter(id => jobs.defaultSettings(t).jobs[id].on);
   assert.deepEqual(on('arena_laptop'), ['hype_videos', 'game_night_stills', 'logos']);
   assert.deepEqual(on('stadium_daktronics_pc'), ['hype_videos', 'game_night_stills', 'logos', 'school_colours']);
-  assert.deepEqual(on('tricaster'), []);
-  assert.deepEqual(on('replay'), []);
+  assert.deepEqual(on('tricaster'), ['hype_videos', 'game_night_stills']);
+  assert.deepEqual(on('replay'), ['hype_videos', 'game_night_stills']);
   assert.deepEqual(on(null), []);
   assert.throws(() => jobs.defaultSettings('gym_pc'), /unknown machine type/);
   for (const id of jobs.JOB_IDS) assert.equal(jobs.defaultSettings('arena_laptop').jobs[id].folder, null);

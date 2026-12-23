@@ -12,7 +12,7 @@ const MACHINE_NAMES = Object.freeze({
   arena_laptop: 'Arena laptop',
   stadium_daktronics_pc: 'Stadium Daktronics PC',
   tricaster: 'TriCaster',
-  replay: 'Replay machine',
+  replay: '3Play',
 });
 
 // A job's problem in his words (the job's name goes in front).
@@ -156,6 +156,8 @@ const JOB_HINTS = Object.freeze({
   logos: 'named by team code',
   school_colours: 'one small colours file',
 });
+// On a machine with its own list nothing plays from a button.
+const OWN_HINTS = Object.freeze({ hype_videos: 'every video put on this machine', game_night_stills: 'every picture put on this machine' });
 const STATE_WORDS = Object.freeze({
   ok: null,
   off: null,
@@ -222,7 +224,7 @@ function jobsScreen(settings, settingsProblem, states, paused = null, more = {})
     jobs: jobs.JOBS.map(j => {
       const cfg = (settings && settings.jobs && settings.jobs[j.id]) || { on: false, folder: null };
       const state = byId.get(j.id) || (cfg.on ? 'NO_FOLDER' : 'off');
-      return { id: j.id, name: j.name, hint: JOB_HINTS[j.id], on: cfg.on === true, folder: cfg.folder, state, problem: STATE_WORDS[state] || null };
+      return { id: j.id, name: j.name, hint: (jobs.ownList(settings && settings.machineType) && OWN_HINTS[j.id]) || JOB_HINTS[j.id], on: cfg.on === true, folder: cfg.folder, state, problem: STATE_WORDS[state] || null };
     }),
   };
 }
@@ -367,6 +369,7 @@ function buttonsScreen(settings, settingsProblem, states, live, buttonsProblem =
     problem: problem ? (SETTINGS_WORDS[problem] || SETTINGS_WORDS.SETTINGS_UNREADABLE) : null,
     buttonsProblem: (buttonsProblem && BUTTONS_PROBLEM_WORDS[buttonsProblem]) || null,
     picks,
+    noButtons: jobs.ownList(settings && settings.machineType),
     boards: (lv.boards || []).map(v => {
       const sync = v.synced && !v.unsent ? 'synced' : v.unsent ? 'unsent' : 'waiting';
       return {
