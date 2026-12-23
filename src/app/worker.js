@@ -10,6 +10,7 @@ const path = require('path');
 const settings = require('../machine/settings.js');
 const { logger } = require('./log.js');
 const { machineUi } = require('./ui.js');
+const { createPlaylist } = require('../machine/playlist.js');
 const { createPass } = require('../machine/pass.js');
 const update = require('../machine/update.js');
 const updateRule = require('../core/update.js');
@@ -34,7 +35,9 @@ const pass = createPass({ dir, log, onDone: last => {
   try { ui.refresh(); } catch { log('REFRESH_FAILED'); }
   try { ui.notify(last && last.news); if (last && last.alert) ui.alert(last.alert); } catch { log('POPUPS_FAILED'); }
 } });
-ui = machineUi({ dir, log, lists: pass.lists, exclusive: pass.exclusive, recordRestored: pass.recordRestored,
+// On a TriCaster, once he sets it up: the copied media added to its players (its own minute timer, never the pass).
+const playlist = createPlaylist({ dir, log, lists: pass.lists });
+ui = machineUi({ dir, log, playlist, lists: pass.lists, exclusive: pass.exclusive, recordRestored: pass.recordRestored,
   notePending: pass.notePending, dropPending: pass.dropPending, resetRestored: pass.resetRestored, paused: pass.paused,
   lastDeliveryMs: pass.lastDeliveryMs, resume: () => { pass.trigger(); }, trouble: pass.trouble, checkedAtMs: pass.checkedAtMs, checking: pass.busy, version: courierVersion(),
   quietOff: pass.quietOff, quietFiles: pass.quietFiles, oldFiles: pass.oldFiles, clearOut: pass.clearOut,
@@ -50,6 +53,7 @@ ui.start().then(() => {
   else if (first && !ui.setupDone()) { log('SETUP_OPENED'); ui.show('setup'); }
 }).catch(() => log('UI_FAILED'));
 pass.start().catch(() => log('PASS_FAILED'));
+playlist.start();
 
 const version = courierVersion();
 const beat = () => { try { update.writeHeartbeat(dir, version, Date.now()); } catch { log('HEARTBEAT_FAILED'); } };
@@ -61,6 +65,7 @@ setTimeout(() => { updater.look(); }, 60 * 1000).unref();
 setInterval(() => { updater.look(); }, updateRule.LOOK_MS).unref();
 
 function end() {
+  playlist.stop();
   Promise.all([ui.stop().catch(() => {}), pass.stop().catch(() => {})]).finally(() => process.exit(0));
   setTimeout(() => process.exit(0), 2000).unref();
 }

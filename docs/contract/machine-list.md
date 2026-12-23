@@ -1,6 +1,6 @@
-# A machine's own list (contract 1.2)
+# A machine's own list (contract 1.3)
 
-**Status: 1.2, agreed (Dec 23, 2026).** Adds to `board-list.md` 1.0; changes nothing in it, in its schema or in the
+**Status: 1.3, agreed (Dec 23, 2026; 1.2 plus O7).** Adds to `board-list.md` 1.0; changes nothing in it, in its schema or in the
 reports. A 1.0 courier reads such a list as it is.
 
 A TriCaster (Kind Switcher) or a 3Play (Kind Replay) serves no scoreboard, so it can't read a scoreboard's list. It gets
@@ -17,6 +17,9 @@ a list of its own.
   Two games with different files (or sets) under one name: the earlier game's go first, the next's after it ends (P3).
 - **O5. Reports.** Its courier reports about its own key. The Scheduler accepts that key from that row's machine only.
 - **O6. Updates.** Courier updates reach these rows as they reach a Daktronics Playback row.
+- **O7. The player.** On a TriCaster's list (Kind Switcher) each picture and video carries one more tag, the player picked for
+  it: `ddr1`, `ddr2`, `gfx1` or `gfx2`. Nothing picked: `ddr1` for a video, `gfx1` for a picture. A courier that adds media
+  to players uses it; with no such tag it uses the same defaults. An older courier ignores it. A 3Play's list has none.
 
 Before the first real delivery, check on each machine which folder its software reads, which file types it takes, and that
 it is not disturbed while running. Until its folders are picked in Setup, the courier copies nothing.

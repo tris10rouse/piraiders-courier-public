@@ -93,4 +93,4 @@ function dpapiKeyStore({ dir, run, env = process.env, randomUUID = crypto.random
   });
 }
 
-module.exports = { dpapiKeyStore, FILE, script, RETRY_MS };
+module.exports = { dpapiKeyStore, powershell, FILE, script, RETRY_MS };
