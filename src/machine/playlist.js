@@ -143,7 +143,7 @@ function createPlaylist({ dir, log = () => {}, now = () => Date.now(), lists = (
     // In the courier's own preset only what it put there itself counts: he may have copied the same file to his own.
     const seen = await tc.count(file), before = preset === null ? seen : 0;
     // Already in a player: never a second copy. Put there by the courier before he changed his pick, it waits; else it's his own.
-    if (before && rule.triedElsewhere(config, session, player, file)) return 'MOVED';
+    if (before && rule.triedElsewhere(config, session, place, file)) return 'MOVED';
     if (before) { saveConfig(dir, rule.markTried(config, session, 'own', file)); return false; }
     config = rule.markTried(config, session, place, file);
     await tc.clear(player);

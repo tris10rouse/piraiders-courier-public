@@ -208,7 +208,7 @@ function playlistBox(p) {
   }
   box.append(row);
   if (p.report) box.append(el('p', 'hint', 'The TriCaster’s last playlist report: ' + p.report));
-  box.append(el('p', 'hint', 'Each picture and video goes to the end of a preset in the player picked for it in the Scheduler (DDR 1, DDR 2, GFX 1 or GFX 2), once. The courier never plays, picks, moves or removes anything, so after a change of player, take the file out of the old one and it goes to the new one. It adds nothing from half an hour before a game on this machine’s list until it ends. The test only reads. The user name and password are the ones the TriCaster asks for when its web page is opened from another computer. “Change password” in its Administrator panel sets them.'));
+  box.append(el('p', 'hint', 'Each picture and video goes to the end of a preset in the player picked for it in the Scheduler (DDR 1, DDR 2, GFX 1 or GFX 2), once. The courier never plays, picks, moves or removes anything, so after a change of player, take the file out of the old one yourself. It goes to the new one. It adds nothing from half an hour before a game on this machine’s list until it ends. The test only reads. The user name and password are the ones the TriCaster asks for when its web page is opened from another computer. “Change password” in its Administrator panel sets them.'));
   return box;
 }
 

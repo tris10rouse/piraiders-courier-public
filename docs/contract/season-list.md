@@ -15,7 +15,8 @@ before this reads such a list as it is. Where `board-list.md` or `machine-list.m
   looked at every 6 hours, a few at a time, so a new season's list can take several runs to fill. A file that hasn't
   been looked at yet is not listed.
 - **N5. Names on a machine's own list** (replaces O4's last sentence). Different media under one name at different games
-  are all sent: the media added first keeps the plain name, another game's has its first game's day (`Runout Oct 14.mp4`),
+  are all sent: the media added first keeps the plain name, another game's has its first game's day (`Runout Oct 14.mp4`; a second game that
+  day, its time too: `Runout Oct 14 7pm.mp4`),
   another group's its group's name. A name stays the same when an earlier game ends.
 - **N6. What the courier does with it.** Send now first, then the soonest game's files. A file no listed game needs in
   the next 7 days is copied only while the drive keeps 20 GB free after it, and never while a game is on. "Clear out old files" offers only

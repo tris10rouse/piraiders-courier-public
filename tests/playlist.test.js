@@ -323,6 +323,18 @@ test('playlist: with a preset of its own, clips go there only, also when he has 
   await t.close();
 });
 
+test('playlist: a clip the courier put in its preset is not taken for his when another player is picked', async () => {
+  const t = await tricaster(), w = await world(t);
+  await w.p.save({ user: 'admin', password: PASSWORD, presets: { ...rule.noPresets(), ddr2: 7 } }); await w.p.turn(true);
+  await w.p.look();
+  w.doc.files[0].tags = ['ddr1'];
+  assert.equal(await w.p.look(), 'MOVED');
+  t.presets[7].length = 0; w.now += REST_MS;
+  assert.equal(await w.p.look(), 'ADDED');
+  assert.deepEqual([t.commands.length, t.playlist.length], [2, 1]);
+  await t.close();
+});
+
 test('playlist: names what it added that no game still to come uses, and keeps the TriCaster’s report for him', async () => {
   const t = await tricaster(), w = await world(t);
   t.answers['/v1/dictionary?key=ddr_playlist'] = '<odd>its own layout</odd>';

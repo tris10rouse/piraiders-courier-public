@@ -58,7 +58,7 @@ const triedKey = (where, file) => where + '|' + file.toLowerCase();
 const placeOf = (config, player) => (config.presets[player] === null ? player : player + '#' + config.presets[player]);
 // 'own': a file he put in a player himself, so the courier leaves it alone for the whole session, whatever is picked.
 const isTried = (config, session, place, file) => (place.includes('#') ? [place] : [place, 'own']).some(p => triedIn(config, session).includes(triedKey(p, file)));
-const triedElsewhere = (config, session, player, file) => Object.keys(PLAYERS).some(p => p !== player && isTried(config, session, p, file));
+const triedElsewhere = (config, session, place, file) => triedIn(config, session).some(k => { const i = k.indexOf('|'); return k.slice(i + 1) === file.toLowerCase() && k.slice(0, i) !== place && k.slice(0, i) !== 'own'; });
 function markTried(config, session, player, file) {
   const mine = { name: session, tried: triedIn(config, session).concat(triedKey(player, file)).slice(-MAX_TRIED) };
   return { ...config, sessions: [mine, ...config.sessions.filter(s => s.name !== session)].slice(0, MAX_SESSIONS) };
