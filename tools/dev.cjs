@@ -25,6 +25,8 @@ for (const name of ['boardlist', 'buttons', 'copy', 'hold', 'jobs', 'pass', 'rec
   primary.set('src/core/' + name + '.js', name);
 for (const name of ['boardlist', 'buttons', 'copy', 'pass', 'recent', 'reports', 'setup', 'store'])
   primary.set('src/machine/' + name + '.js', name);
+for (const name of ['pass_buttons', 'pass_deliver', 'pass_lists', 'pass_restores'])
+  primary.set('src/machine/' + name + '.js', 'pass');
 primary.set('src/core/update.js', 'updates');
 primary.set('src/machine/update.js', 'self_update');
 primary.set('src/machine/guided.js', 'setup');
