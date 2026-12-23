@@ -49,7 +49,7 @@ const setupStore = require('./setup.js');
 const pauseStore = require('./pause.js');
 const recentStore = require('./recent.js');
 const recentRule = require('../core/recent.js');
-const { neededBytes, hasRoom } = require('../core/copy.js');
+const { neededBytes, hasRoom, tempName } = require('../core/copy.js');
 const buttonRule = require('../core/buttons.js');
 const buttonStore = require('./buttons.js');
 const updateStore = require('./update.js');
@@ -419,6 +419,12 @@ function createPass({ dir, log = () => {}, now = () => Date.now(), loadSetup, lo
     try { await knownStore.saveKnown(dir, staged); } catch { log('KNOWN_SAVE_FAILED'); }
   }
 
+  // Its next version waits beside it already (deliver checks its bytes): its room is taken, only the swap is left.
+  async function isStaged(p, folder) {
+    if (!staged.some(s => s.job === p.job && s.folder === folder && s.savedName === p.savedAs)) return false;
+    try { return (await fs.promises.stat(path.join(folder, tempName(p.savedAs)))).size === p.e.size; } catch { return false; }
+  }
+
   // The copies got ready for files no list here names any more (keep: "<job>/<saved name>" of every listed one).
   async function clearStaged(keep) {
     const left = [];
@@ -545,7 +551,7 @@ function createPass({ dir, log = () => {}, now = () => Date.now(), loadSetup, lo
           const until = quietOf(p);
           if (until !== null && !(await alreadyThere(settings.jobs[p.job].folder, p, true))) { quietNow++; wakeBy(until); wait(p.job); continue; }
           // The whole season: a file for a later game goes in only while the drive keeps room for the next games and for recording.
-          if (decide.forLater(p.group.map(q => ({ list: q.b.doc, entry: q.e })), now()) && !(await alreadyThere(settings.jobs[p.job].folder, p))) {
+          if (decide.forLater(p.group.map(q => ({ list: q.b.doc, entry: q.e })), now()) && !(await alreadyThere(settings.jobs[p.job].folder, p)) && !(await isStaged(p, settings.jobs[p.job].folder))) {
             let room = true;
             try { room = hasRoom(neededBytes(p.e.size, 0) + decide.KEEP_FREE_BYTES, freeOf(settings.jobs[p.job].folder)); } catch { /* not known: the copy looks too */ }
             if (!room) { later.files++; later.bytes += p.e.size; wait(p.job); continue; }

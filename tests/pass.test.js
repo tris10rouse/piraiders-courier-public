@@ -1239,27 +1239,49 @@ test('pass: a list that cannot be saved is obeyed all the same, but does not cou
   cleanLogs(w.log);
 });
 
-test('pass: a clip a player keeps repeating is copied once, and goes in when the player lets go', async () => {
-  let copies = 0, open = false;
-  const hooks = { copy: { ...ROOM, fileInUse: () => open, flush: async () => { copies++; }, beforeSwap: () => { open = true; } } };
+test('pass: a clip a player keeps repeating is copied once, and goes in when the player lets go', async t => {
+  let open = false;
+  const hooks = { copy: { ...ROOM, fileInUse: () => open, beforeSwap: () => { open = true; } } };
   const w = world({ hooks });
   w.list('BD0001', 1, [entry({ text: 'one' })]);
   fs.writeFileSync(path.join(w.hype, 'hype-opening.mp4'), 'old');
+  const copied = t.mock.method(fs.promises, 'copyFile');
   await w.pass.runOnce();
+  await w.pass.runOnce();                                   // still open: nothing is copied again
   assert.equal(w.read('hype-opening.mp4'), 'old');
   assert.equal(w.read('hype-opening.mp4.courier-new'), 'one');
   assert.equal(w.writer.kinds('deliveryFailed')[0][2], 'FILE_IN_USE');
-  // Off every list: the copy waiting beside it goes, his file stays.
-  const w2 = w.restart();
-  w.list('BD0001', 2, []);
-  await w2.runOnce();
-  assert.deepEqual(fs.readdirSync(w.hype), ['hype-opening.mp4']);
-  // Listed again and let go of: it goes in.
-  w.list('BD0001', 3, [entry({ text: 'one' })]);
   open = false; hooks.copy.beforeSwap = () => {};
   await w.restart().runOnce();
   assert.equal(w.read('hype-opening.mp4'), 'one');
-  assert.equal(copies, 2);
+  assert.deepEqual(fs.readdirSync(w.hype), ['hype-opening.mp4']);
+  assert.equal(copied.mock.callCount(), 1);
+});
+
+test('pass: a copy waiting beside an open file goes when the file leaves every list, his file stays', async () => {
+  let open = false;
+  const w = world({ hooks: { copy: { ...ROOM, fileInUse: () => open, beforeSwap: () => { open = true; } } } });
+  w.list('BD0001', 1, [entry({ text: 'one' })]);
+  fs.writeFileSync(path.join(w.hype, 'hype-opening.mp4'), 'old');
+  await w.pass.runOnce();
+  w.list('BD0001', 2, []);
+  await w.restart().runOnce();
+  assert.deepEqual(fs.readdirSync(w.hype), ['hype-opening.mp4']);
+  assert.equal(w.read('hype-opening.mp4'), 'old');
+});
+
+test('pass: a later game\'s copy already waiting beside an open file needs no more room to go in', async () => {
+  let open = false, free = 1e12;
+  const hooks = { freeBytes: () => free, copy: { ...ROOM, fileInUse: () => open, beforeSwap: () => { open = true; free = 1e9; } } };
+  const w = world({ hooks }), day = 24 * HOUR;
+  w.list('BD0001', 1, [entry({ text: 'one', eventKeys: ['EV0100'] })], [game('EV0100', NOW + 20 * day, NOW + 20 * day + HOUR)]);
+  fs.writeFileSync(path.join(w.hype, 'hype-opening.mp4'), 'old');
+  await w.pass.runOnce();
+  assert.equal(w.read('hype-opening.mp4.courier-new'), 'one');
+  open = false; hooks.copy.beforeSwap = () => {};
+  await w.pass.runOnce();
+  assert.equal(w.read('hype-opening.mp4'), 'one');
+  assert.equal(w.pass.seasonShort(), null);
 });
 
 test('pass: a copy that fails for an unknown reason logs why, once for every file it stopped', async () => {
