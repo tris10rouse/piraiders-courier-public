@@ -60,7 +60,7 @@
   .choices button.chosen { border-color: var(--accent); font-weight: 700; background: #FBEBDD; }
   .boards label { display: flex; gap: 8px; align-items: center; padding: 4px 0; }
   .pairrow { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 6px 0; }
-  input[type=text] { font: inherit; font-size: 15px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px; }
+  input[type=text], input[type=password] { font: inherit; font-size: 15px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px; }
   input.keyid { width: 6em; }
   input.code { width: 32em; max-width: 100%; font-family: Consolas, monospace; letter-spacing: 1px; }
   .primary { background: var(--accent); border-color: var(--accent); color: #FFF; font-weight: 600; }
@@ -174,8 +174,31 @@ function drawJobs(sc, said) {
     row.append(acts);
     main.append(row);
   }
+  if (sc.playlist) main.append(playlistBox(sc.playlist));
   main.append(el('p', 'note', 'Media that no job here covers is skipped. The folder picker opens on this machine; your choice is saved at once.'));
   main.append(el('p', 'note', [sc.checked, sc.version ? 'Version ' + sc.version : null].filter(Boolean).join(' · ')));
+}
+
+// A TriCaster only: media added to the player picked in the Scheduler once it is copied.
+function playlistBox(p) {
+  const box = el('div', 'step');
+  box.append(el('h2', null, (p.on ? '● On · ' : '○ Off · ') + 'Add media to the TriCaster’s players'));
+  box.append(el('p', null, p.status));
+  if (p.stopped) box.append(el('p', 'problem', p.stopped));
+  const row = el('div', 'pairrow'), user = el('input'), pass = el('input');
+  user.type = 'text'; user.value = p.user; user.maxLength = 64; user.autocomplete = 'off'; user.setAttribute('aria-label', 'TriCaster user name');
+  pass.type = 'password'; pass.maxLength = 128; pass.autocomplete = 'new-password'; pass.placeholder = p.hasPassword ? 'Password (saved)' : 'Password'; pass.setAttribute('aria-label', 'TriCaster password');
+  const save = el('button', null, 'Save and test');
+  save.addEventListener('click', () => act('playlist/save', { user: user.value, password: pass.value || !p.hasPassword ? pass.value : null }, save, false));
+  row.append(user, pass, save);
+  if (p.tested) {
+    const sw = el('button', p.on ? null : 'primary', p.on ? 'Switch off' : 'Switch on');
+    sw.addEventListener('click', () => act('playlist/on', { on: !p.on }, sw));
+    row.append(sw);
+  }
+  box.append(row);
+  box.append(el('p', 'hint', 'Each picture and video goes to the end of the playlist open in the player picked for it in the Scheduler (DDR 1, DDR 2, GFX 1 or GFX 2), once. The courier never plays, picks, moves or removes anything, so after a change of player, take the file out of the old one and it goes to the new one. It adds nothing from half an hour before a game on this machine’s list until it ends. The test only reads. The user name and password are the ones the TriCaster asks for when its web page is opened from another computer. “Change password” in its Administrator panel sets them.'));
+  return box;
 }
 
 const dayOf = ms => new Date(ms).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' });
@@ -629,7 +652,7 @@ async function act(path, body, button, saves = true) {
   button.disabled = true;
   try {
     const r = await call(path, body);
-    if (r.screen) drawJobs(r.screen);
+    if (r.screen) drawJobs(r.screen, path.startsWith('playlist/') && r.words && (saves ? !r.ok : true) ? r : undefined);
     if (r.ok) { if (saves) flashSaved(); }
     else if (/^SETTINGS_/.test(r.code || '')) document.getElementById('main').prepend(el('p', 'problem', 'The courier’s settings need attention, so nothing was changed.'));
     else if (r.code === 'FOLDER_REFUSED') document.getElementById('main').prepend(el('p', 'problem', 'Choose a folder on this computer, not on the network.'));
@@ -643,7 +666,7 @@ async function act(path, body, button, saves = true) {
 const LIVE = { jobs: drawJobs, recent: drawRecent, setup: drawSetup };
 async function lookAgain() {
   const id = location.hash.slice(1) || 'jobs';
-  const typing = document.activeElement && document.activeElement.matches('input[type=text], select');
+  const typing = document.activeElement && document.activeElement.matches('input[type=text], input[type=password], select');
   if (!LIVE[id] || busy || typing || document.hidden) return;
   try {
     const r = await call(id), text = JSON.stringify(r.screen);

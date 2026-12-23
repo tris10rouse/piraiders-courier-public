@@ -33,7 +33,8 @@ function sameKey(a, b) {
 //          resetRestored() -> Promise<{ ok, code }>: "Keep the files as they are now and carry on" (C-023),
 //          more() -> { himPausedUntilMs, lastDeliveryMs, nowMs }, recent() -> Promise<the Recent deliveries screen> (C-021),
 //          buttons() -> Promise<the pass's buttonsLive()>, buttonsProblem() -> code or null,
-//          editButton(boardKey, change) -> Promise<{ ok, ref } | { ok: false, code }> (C-020) }
+//          editButton(boardKey, change) -> Promise<{ ok, ref } | { ok: false, code }> (C-020),
+//          playlist -> src/machine/playlist.js, whose screen() is null unless this machine is a TriCaster }
 // pickFolder(title) -> Promise<{ ok, folder } | { ok: false, code }>; onChange() after every save or restore.
 // guide (row C-019, src/app/guide.js): the guided setup and the practice run; without it, neither route exists.
 function windowServer({ platform = process.platform, store, guide = null, pickFolder, onChange = () => {}, checkNow = null, quietOff = null, log = () => {}, now = () => Date.now(), key = crypto.randomBytes(16).toString('hex') }) {
@@ -43,6 +44,7 @@ function windowServer({ platform = process.platform, store, guide = null, pickFo
   function screen() {
     const { settings, problem } = store.load();
     const sc = tray.jobsScreen(settings, problem, store.check(settings), paused(), { ...more(), platform });
+    if (store.playlist) { const p = store.playlist.screen(); if (p) sc.playlist = p; }
     if (guide) { try { sc.setupNeeded = !guide.isDone(); } catch { sc.setupNeeded = false; } }
     return sc;
   }
@@ -251,6 +253,20 @@ function windowServer({ platform = process.platform, store, guide = null, pickFo
       log(ok ? 'RESTORED_RESET_PRESSED' : 'RESTORED_RESET_REFUSED');
       onChange();
       return send(res, 200, { ok, code, words: tray.RESET_WORDS[code] || tray.RESET_WORDS.INTERNAL_ERROR, screen: screen() });
+    }
+    // A TriCaster's playlist: the password is read from the body, handed on, and never logged or sent back.
+    if ((route === 'api/playlist/save' || route === 'api/playlist/on') && store.playlist) {
+      const body = await readBody(req);
+      if (!body || typeof body !== 'object' || Array.isArray(body)) return send(res, 400, { ok: false, code: 'BAD_REQUEST' });
+      let r;
+      if (route === 'api/playlist/on') {
+        if (typeof body.on !== 'boolean') return send(res, 400, { ok: false, code: 'BAD_REQUEST' });
+        r = await store.playlist.turn(body.on);
+      } else {
+        if (typeof body.user !== 'string' || !(body.password === null || typeof body.password === 'string')) return send(res, 400, { ok: false, code: 'BAD_REQUEST' });
+        r = await store.playlist.save({ user: body.user, password: body.password });
+      }
+      return send(res, 200, { ok: r.ok, code: r.code, words: r.words, screen: screen() });
     }
     const sm = /^api\/setup\/(machine|root|boards|pair|start)$/.exec(route);
     if (sm && guide) return setupStep(req, res, sm[1]);
