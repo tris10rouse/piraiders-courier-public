@@ -36,7 +36,9 @@ function setupGuide({ dir, log = () => {}, store, now = () => Date.now(), platfo
   async function chooseMachine(type) {
     if (!rule.MACHINES.some(m => m.id === type)) return answer(false, 'BAD_REQUEST');
     const { settings, problem } = store.load();
-    if (!problem && settings.machineType === type) return answer(true, 'SAVED');
+    // A TriCaster or 3Play chosen in a build where those had no jobs yet: the press switches them on.
+    const noJobsYet = jobs.ownList(type) && !problem && !jobs.JOB_IDS.some(id => settings.jobs[id].on);
+    if (!problem && settings.machineType === type && !noJobsYet) return answer(true, 'SAVED');
     const next = jobs.defaultSettings(type);
     if (problem) {
       try { if (settingsStore.setAsideSettings(dir, now())) log('SETTINGS_SET_ASIDE'); } catch { return answer(false, 'INTERNAL_ERROR', rule.startWords('INTERNAL_ERROR')); }

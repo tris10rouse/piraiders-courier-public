@@ -608,6 +608,7 @@ test('page: a TriCaster has no buttons: its media is listed, with nothing to add
   for (const w of ['Media the Scheduler sends to this machine’s folders:', 'Intro.mp4', '✓ already there', 'This machine has no Daktronics buttons.']) assert.ok(text.includes(w), w);
   for (const w of ['Add a button', 'to-do', 'No buttons on']) assert.ok(!text.includes(w), w);
   assert.ok((await page([])).includes('No media for this machine yet.'));
+  assert.ok(!tray.jobsScreen(s, null, okStates(s)).jobs.slice(0, 2).some(j => /button/.test(j.hint)));
 });
 
 test('page: hostile button and file names render as text only and round-trip unchanged through Rename', async () => {

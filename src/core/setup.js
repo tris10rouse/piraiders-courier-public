@@ -101,6 +101,7 @@ const START_WORDS = Object.freeze({
   NO_MACHINE: 'Choose which machine this is first (step 1).',
   NO_ROOT: 'Choose the PiRaiders folder first (step 1).',
   NO_BOARDS: 'Tick at least one playback system this machine serves (step 1).',
+  NO_JOBS: 'This machine has no jobs switched on. Press its name in step 1 to switch them on.',
   JOB_FOLDERS: 'Choose a folder for every job that is on first (step 3).',
   SETTINGS_UNREADABLE: 'The courier’s settings need attention first: choose the machine again in step 1.',
   SETTINGS_INVALID: 'The courier’s settings need attention first: choose the machine again in step 1.',
@@ -114,6 +115,7 @@ function startBlock({ settings, settingsProblem, draft, states }) {
   if (!settings || !settings.machineType) return 'NO_MACHINE';
   if (!draft || !draft.root) return 'NO_ROOT';
   if (!draft.boards.length) return 'NO_BOARDS';
+  if (jobs.ownList(settings.machineType) && !jobs.JOB_IDS.some(id => settings.jobs[id].on)) return 'NO_JOBS';
   if (jobs.problems(states || []).length) return 'JOB_FOLDERS';
   return null;
 }
@@ -200,7 +202,7 @@ function practiceScreen({ settings, items, drives, folders, nowMs }) {
   const skips = [];
   if (n('other_board')) skips.push(n('other_board') + ' (other playback systems)');
   if (n('not_taken')) skips.push(n('not_taken') + ' (no job on this machine takes them)');
-  if (n('refused')) skips.push(n('refused') + ' (two files for one button)');
+  if (n('refused')) skips.push(n('refused') + (jobs.ownList(settings && settings.machineType) ? ' (two files with one name)' : ' (two files for one button)'));
   if (n('outside')) skips.push(n('outside') + ' (in a Drive folder the courier never opens)');
   if (skips.length) lines.push('Would skip ' + skips.join(', ') + '.');
   return {

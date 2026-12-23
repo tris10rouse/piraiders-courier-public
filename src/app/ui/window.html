@@ -497,7 +497,7 @@ function drawButtons(sc, said) {
   if (said && said.words) main.append(el('p', 'said ' + (said.ok ? 'ok' : 'bad'), said.words));
   if (sc.problem) main.append(el('p', 'problem', sc.problem));
   if (sc.buttonsProblem) main.append(el('p', 'problem', sc.buttonsProblem));
-  if (!sc.boards.length && !sc.problem) main.append(el('p', 'status', 'No playback system’s list has been read on this machine yet. The buttons show once the courier has read its playback systems’ lists.'));
+  if (!sc.boards.length && !sc.problem) main.append(el('p', 'status', sc.noButtons ? 'This machine’s list hasn’t been read yet. Its media shows here once it has.' : 'No playback system’s list has been read on this machine yet. The buttons show once the courier has read its playback systems’ lists.'));
   const pickOf = job => sc.picks.find(p => p.job === job) || null;
   for (const b of sc.boards) {
     const box = el('section', 'board');

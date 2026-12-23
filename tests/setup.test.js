@@ -365,6 +365,16 @@ test('guided setup: a settings file that doesn\'t read is set aside by his machi
     sc = store.loadSettings(w.dir).settings;
     assert.deepEqual([sc.machineType, sc.jobs.school_colours.on, sc.jobs.logos.folder], ['arena_laptop', false, w.logos]);
     assert.equal((await win.post('setup/machine', { machineType: 'mainframe' })).ok, false);
+    // A TriCaster chosen before it had jobs: pressing it again switches them on. A job he switched off himself stays off.
+    const on = () => { const j = store.loadSettings(w.dir).settings.jobs; return jobs.JOB_IDS.filter(id => j[id].on); };
+    const old = jobs.defaultSettings('tricaster'); for (const id of jobs.JOB_IDS) old.jobs[id].on = false; old.jobs.hype_videos.folder = w.hype;
+    store.saveSettings(w.dir, old);
+    assert.equal(rule.startBlock({ settings: old, settingsProblem: null, draft: { root: w.root, boards: ['BD0012'] }, states: [] }), 'NO_JOBS');
+    await win.post('setup/machine', { machineType: 'tricaster' });
+    assert.deepEqual([on(), store.loadSettings(w.dir).settings.jobs.hype_videos.folder], [['hype_videos', 'game_night_stills'], w.hype]);
+    const one = store.loadSettings(w.dir).settings; one.jobs.hype_videos.on = false; store.saveSettings(w.dir, one);
+    await win.post('setup/machine', { machineType: 'tricaster' });
+    assert.deepEqual(on(), ['game_night_stills']);
   } finally { await win.close(); }
 });
 
