@@ -30,7 +30,8 @@ const copy = require('./copy.js');
 const ondisk = require('./ondisk.js');
 const settingsStore = require('./settings.js');
 const setupStore = require('./setup.js');
-const { copyTree } = require('./tree.js');
+const store = require('./store.js');
+const { copyTreeSafe } = require('./tree.js');
 const { safeReadFile } = require('../../vendor/engine/exchange-safe-read.cjs');
 
 const updatesRel = root => setupStore.exchangeOf(root) + '/Courier updates';
@@ -60,13 +61,9 @@ const fault = code => Object.assign(new Error(code), { code });
 
 // ---- small JSON files of its own: written whole (temp, then rename), read with a check; damaged reads as empty ----
 
-function readJson(file) { try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch { return null; } }
-function writeJson(file, value) {
-  fs.mkdirSync(path.dirname(file), { recursive: true });
-  const tmp = file + '.' + process.pid + '.tmp';
-  fs.writeFileSync(tmp, JSON.stringify(value) + '\n');
-  fs.renameSync(tmp, file);
-}
+function readJson(file) { try { return JSON.parse(store.readSync(file)); } catch { return null; } }
+// The courier and the installer both write here, so each has its own temp name. flush: false for a sign of life.
+function writeJson(file, value, flush = true) { store.writeSync(file, JSON.stringify(value) + '\n', { flush, tmp: file + '.' + process.pid + '.tmp' }); }
 const isVersion = v => typeof v === 'string' && up.VERSION_RE.test(v);
 const isDay = v => typeof v === 'string' && /^\d{4}-\d\d-\d\d$/.test(v);
 const isTime = v => Number.isSafeInteger(v) && v >= 0;
@@ -139,7 +136,7 @@ function heartbeatMs(env) {
   const n = Number(env && env.COURIER_HEARTBEAT_MS);
   return Number.isSafeInteger(n) && n >= 100 && n <= 60000 ? n : HEARTBEAT_MS;
 }
-function writeHeartbeat(dir, version, atMs, pid = process.pid) { writeJson(path.join(ownDir(dir), HEARTBEAT), { version, atMs, pid }); }
+function writeHeartbeat(dir, version, atMs, pid = process.pid) { writeJson(path.join(ownDir(dir), HEARTBEAT), { version, atMs, pid }, false); }
 function readHeartbeat(dir) {
   const v = readJson(path.join(ownDir(dir), HEARTBEAT));
   return v && typeof v.version === 'string' && isTime(v.atMs) && Number.isSafeInteger(v.pid) ? { version: v.version, atMs: v.atMs, pid: v.pid } : null;
@@ -147,7 +144,7 @@ function readHeartbeat(dir) {
 
 // I1 across processes: the pass marks every copy (its copy lock) so the installer never stops a courier mid-copy.
 const pidAlive = pid => { try { process.kill(pid, 0); return true; } catch (e) { return !!e && e.code === 'EPERM'; } };
-function markCopy(dir, atMs, pid = process.pid) { writeJson(path.join(ownDir(dir), COPYING), { pid, atMs }); }
+function markCopy(dir, atMs, pid = process.pid) { writeJson(path.join(ownDir(dir), COPYING), { pid, atMs }, false); }
 function clearCopy(dir) { fs.rmSync(path.join(ownDir(dir), COPYING), { force: true }); }
 function copyRunning(dir, nowMs, alive = pidAlive) {
   const v = readJson(path.join(ownDir(dir), COPYING));
@@ -155,7 +152,7 @@ function copyRunning(dir, nowMs, alive = pidAlive) {
   if (!Number.isSafeInteger(v.pid) || !isTime(v.atMs)) return false;
   return alive(v.pid) && nowMs - v.atMs < COPY_STALE_MS && v.atMs <= nowMs + COPY_STALE_MS;
 }
-function writeInstallerBeat(dir, atMs) { writeJson(path.join(ownDir(dir), INSTALLER), { atMs }); }
+function writeInstallerBeat(dir, atMs) { writeJson(path.join(ownDir(dir), INSTALLER), { atMs }, false); }
 function clearInstallerBeat(dir) { try { fs.rmSync(path.join(ownDir(dir), INSTALLER), { force: true }); } catch { /* next time */ } }
 function installerAlive(dir, nowMs) {
   const v = readJson(path.join(ownDir(dir), INSTALLER));
@@ -396,7 +393,7 @@ async function unzip(zipFile, outDir, { top = PACKAGE_TOP, limits = ZIP_LIMITS }
     if (en.csize > 0) steps.push(fs.createReadStream(zipFile, { start: en.data, end: en.data + en.csize - 1 }));
     else steps.push(require('stream').Readable.from([]));
     if (en.method === 8) steps.push(zlib.createInflateRaw());
-    steps.push(count, fs.createWriteStream(dest, { flags: 'wx' }));
+    steps.push(count, fs.createWriteStream(dest, { flags: 'wx', flush: true }));
     try { await pipeline(...steps); } catch (e) { if (e && e.code === 'ENOSPC') throw e; bad(); }
     if (n !== en.usize || (crc >>> 0) !== en.crc) bad();
     written += n;
@@ -461,7 +458,7 @@ async function prepare({ dir, program, version, buildSha256 }) {
     fs.rmSync(mark, { force: true });
     fs.rmSync(fresh, { recursive: true, force: true });
     if (fs.existsSync(path.join(dir, 'program'))) fs.rmSync(old, { recursive: true, force: true });
-    copyTree(program, fresh);
+    await copyTreeSafe(program, fresh);
     writeJson(mark, { version, buildSha256 });
     return null;
   } catch (e) {

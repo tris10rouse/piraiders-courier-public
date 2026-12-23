@@ -18,6 +18,7 @@ const core = require('../core/boardlist.js');
 const restoreRule = require('../core/restore.js');
 const { holdState } = require('../core/hold.js');
 const machine = require('./boardlist.js');
+const store = require('./store.js');
 const setupStore = require('./setup.js');
 const copy = require('./copy.js');
 const { decodePairingCode } = require('../../vendor/engine/exchange-report.cjs');
@@ -30,17 +31,14 @@ const REPORT_FILE = /^r[0-9]{1,6}-s[0-9]{10}\.json$/;
 
 function loadDraft(dir) {
   let text;
-  try { text = fs.readFileSync(path.join(dir, DRAFT), 'utf8'); } catch { return rule.emptyDraft(); }
+  try { text = store.readSync(path.join(dir, DRAFT)); } catch { return rule.emptyDraft(); }
   if (Buffer.byteLength(text) > MAX_DRAFT) return rule.emptyDraft();
   try { return rule.checkDraft(JSON.parse(text)) || rule.emptyDraft(); } catch { return rule.emptyDraft(); }
 }
 function saveDraft(dir, draft) {
   const d = rule.checkDraft(draft);
   if (!d) throw new Error('DRAFT_INVALID');
-  fs.mkdirSync(dir, { recursive: true });
-  const tmp = path.join(dir, DRAFT + '.tmp');
-  fs.writeFileSync(tmp, JSON.stringify(d, null, 2) + '\n');
-  fs.renameSync(tmp, path.join(dir, DRAFT));
+  store.writeSync(path.join(dir, DRAFT), JSON.stringify(d, null, 2) + '\n');
 }
 
 // What the setup screen works on: setup.json once set up (done), else the draft (also while setup.json doesn't read:
@@ -144,11 +142,11 @@ async function pair({ dir, root, current, chosen = null, keyId, code, keyStore, 
     if (!leaf.ok) return leaf;
     const stateDir = path.join(dir, STATE_DIR);
     fs.mkdirSync(stateDir, { recursive: true });
-    const store = keyStore || dpapiKeyStore({ dir: stateDir });
-    try { await store.write({ keyId: id, secret: Buffer.from(secret) }); } catch (e) {
+    const keys = keyStore || dpapiKeyStore({ dir: stateDir });
+    try { await keys.write({ keyId: id, secret: Buffer.from(secret) }); } catch (e) {
       return { ok: false, code: e && (e.code === 'KEY_STORE_UNAVAILABLE' || e.code === 'KEY_STORE_FAILED') ? e.code : 'KEY_STORE_FAILED' };
     }
-    if (!(await claim({ dir, root, installationId: leaf.installationId, keyStore: store, states }))) return { ok: false, code: 'CLAIM_FAILED' };
+    if (!(await claim({ dir, root, installationId: leaf.installationId, keyStore: keys, states }))) return { ok: false, code: 'CLAIM_FAILED' };
     return { ok: true, code: 'PAIRED', keyId: id, installationId: leaf.installationId };
   } finally { secret.fill(0); }
 }

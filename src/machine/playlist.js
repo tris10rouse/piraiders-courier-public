@@ -9,6 +9,7 @@ const rule = require('../core/playlist.js');
 const settingsStore = require('./settings.js');
 const pauseStore = require('./pause.js');
 const copy = require('./copy.js');
+const store = require('./store.js');
 const { powershell } = require('./keystore.js');
 
 const FILE = 'playlist.json', REPORT = 'TriCaster playlist report.txt';
@@ -24,16 +25,13 @@ const md5 = s => crypto.createHash('md5').update(s, 'utf8').digest('hex');
 // No file yet, or a damaged one, is off. A file that can't be read right now throws, so it is never written over.
 function loadConfig(dir) {
   let text;
-  try { text = fs.readFileSync(path.join(dir, FILE), 'utf8'); } catch (e) { if (e && e.code === 'ENOENT') return rule.emptyConfig(); throw fault('STORE_FAILED'); }
+  try { text = store.readSync(path.join(dir, FILE)); } catch (e) { if (e && e.code === 'ENOENT') return rule.emptyConfig(); throw fault('STORE_FAILED'); }
   if (text.length > MAX_FILE) return rule.emptyConfig();
   try { return rule.checkConfig(JSON.parse(text)) || rule.emptyConfig(); } catch { return rule.emptyConfig(); }
 }
 function saveConfig(dir, config) {
   if (!rule.checkConfig(config)) throw fault('INTERNAL_ERROR');
-  fs.mkdirSync(dir, { recursive: true });
-  const tmp = path.join(dir, FILE + '.tmp');
-  fs.writeFileSync(tmp, JSON.stringify(config) + '\n', { mode: 0o600 });
-  fs.renameSync(tmp, path.join(dir, FILE));
+  store.writeSync(path.join(dir, FILE), JSON.stringify(config) + '\n', { mode: 0o600 });
 }
 
 function once({ port, method, at, headers, body }) {

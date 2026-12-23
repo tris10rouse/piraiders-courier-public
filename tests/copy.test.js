@@ -485,3 +485,55 @@ test('copy: no result carries a path or a file name (hard rule 3)', () => {
     }
   }
 });
+
+test('deliver: the new bytes are flushed to the disk before the swap, the checked copy got ready earlier too', async () => {
+  const t = setup(), v1 = Buffer.from('first'), v2 = Buffer.from('second one');
+  fs.writeFileSync(path.join(t.folder, 'hype.mp4'), v1);
+  const order = [];
+  const hooks = { ...ROOM, flush: async f => { order.push('flush ' + path.basename(f)); }, rename: async (a, b) => { order.push('swap'); await fs.promises.rename(a, b); } };
+  const o = opts(t, 'hype.mp4', t.src('v2.mp4', v2), v2, { hooks });
+  assert.equal((await copy.deliver({ ...o, stage: true })).code, 'STAGED');
+  assert.deepEqual(order.splice(0), ['flush hype.mp4.courier-new']);
+  assert.equal((await copy.deliver(o)).code, 'DELIVERED');
+  assert.deepEqual(order, ['flush hype.mp4.courier-new', 'swap']);
+});
+
+test('deliver: a disk that cannot keep the new bytes leaves the real file as it was', async () => {
+  const t = setup(), v1 = Buffer.from('first'), v2 = Buffer.from('second one');
+  fs.writeFileSync(path.join(t.folder, 'hype.mp4'), v1);
+  const r = await copy.deliver(opts(t, 'hype.mp4', t.src('v2.mp4', v2), v2, { hooks: { ...ROOM, flush: async () => { throw Object.assign(new Error('io'), { code: 'EIO' }); } } }));
+  assert.equal(r.code, 'INTERNAL_ERROR');
+  assert.deepEqual(listing(t.folder), ['hype.mp4']);
+  assert.equal(fs.readFileSync(path.join(t.folder, 'hype.mp4'), 'utf8'), 'first');
+});
+
+test('deliver: a virus scanner holding the new file for a moment does not fail the swap; one that stays puts the old file back', async () => {
+  const t = setup(), v1 = Buffer.from('first'), v2 = Buffer.from('second one');
+  fs.writeFileSync(path.join(t.folder, 'hype.mp4'), v1);
+  let refuse = 2;
+  const rename = async (a, b) => { if (a.endsWith('.courier-new') && refuse-- > 0) throw Object.assign(new Error('x'), { code: 'EPERM' }); await fs.promises.rename(a, b); };
+  const o = opts(t, 'hype.mp4', t.src('v2.mp4', v2), v2, { hooks: { ...ROOM, rename } });
+  refuse = 99;
+  assert.equal((await copy.deliver(o)).code, 'INTERNAL_ERROR');
+  assert.deepEqual(listing(t.folder), ['hype.mp4']);
+  assert.equal(fs.readFileSync(path.join(t.folder, 'hype.mp4'), 'utf8'), 'first');
+  refuse = 2;
+  assert.equal((await copy.deliver(o)).code, 'DELIVERED');
+  assert.equal(fs.readFileSync(path.join(t.folder, 'hype.mp4'), 'utf8'), 'second one');
+});
+
+test('Previous: tidying writes its index only when something changed', async () => {
+  const t = setup(), list = { schoolYear: '2026-2027', windows: [], files: [] };
+  await copy.tidyPrevious(t.courierDir, list, NOW);
+  const f = path.join(t.courierDir, 'Previous', 'index.json');
+  fs.utimesSync(f, 1, 1);
+  await copy.tidyPrevious(t.courierDir, list, NOW + HOUR);
+  assert.equal(fs.statSync(f).mtimeMs, 1000);
+});
+
+test('hashes: a file that changes while it is read is not remembered', async t => {
+  const s = setup(), f = s.src('a.mp4', Buffer.from('aaaa')), real = fs.promises.open;
+  t.mock.method(fs.promises, 'open', async (...a) => { fs.writeFileSync(f, 'bbbb'); fs.utimesSync(f, 5, 5); return real(...a); });
+  await copy.hashes(f);
+  assert.equal(await copy.knownHashes(f), null);
+});

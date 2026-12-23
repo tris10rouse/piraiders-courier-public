@@ -10,6 +10,7 @@
 // Kept apart from settings.json, whose shape is frozen at settingsVersion 1 (src/core/jobs.js checkSettings).
 const fs = require('fs'), path = require('path');
 const { BOARD_KEY_RE, exchangePlace } = require('../core/boardlist.js');
+const store = require('./store.js');
 const { isInstallationId } = require('../../vendor/engine/exchange-report.cjs');
 
 const FILE = 'setup.json';
@@ -32,7 +33,7 @@ function checkSetup(v, platform = process.platform) {
 // SETUP_INVALID: logged as a code; the file is left as it is).
 function loadSetup(dir, platform = process.platform) {
   let text;
-  try { text = fs.readFileSync(path.join(dir, FILE), 'utf8'); } catch (e) {
+  try { text = store.readSync(path.join(dir, FILE)); } catch (e) {
     return { setup: null, problem: e && e.code === 'ENOENT' ? null : 'SETUP_UNREADABLE' };
   }
   if (Buffer.byteLength(text) > MAX_BYTES) return { setup: null, problem: 'SETUP_UNREADABLE' };
@@ -45,10 +46,7 @@ function loadSetup(dir, platform = process.platform) {
 function saveSetup(dir, setup, platform = process.platform) {
   const s = checkSetup(setup, platform);
   if (!s) throw new Error('SETUP_INVALID');
-  fs.mkdirSync(dir, { recursive: true });
-  const tmp = path.join(dir, FILE + '.tmp');
-  fs.writeFileSync(tmp, JSON.stringify(s, null, 2) + '\n');
-  fs.renameSync(tmp, path.join(dir, FILE));
+  store.writeSync(path.join(dir, FILE), JSON.stringify(s, null, 2) + '\n');
 }
 
 // The installation's leaf, `From Engine/<installationId>` beside `To Boards` (report-2, 8.1), or null.

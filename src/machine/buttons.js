@@ -7,6 +7,7 @@
 // (BUTTONS_UNREADABLE, BUTTONS_INVALID) for the log and his window; the list is then what the machine has.
 const fs = require('fs'), fsp = fs.promises, path = require('path');
 const rule = require('../core/buttons.js');
+const store = require('./store.js');
 const { TEMP_SUFFIX, OLD_SUFFIX } = require('../core/copy.js');
 
 const FILE = 'buttons.json';
@@ -20,7 +21,7 @@ async function loadButtons(courierDir, nowMs) {
   try {
     const st = await fsp.stat(file);
     if (st.size > MAX_BYTES) throw Object.assign(new Error('big'), { code: 'BIG' });
-    text = await fsp.readFile(file, 'utf8');
+    text = await store.read(file);
   } catch (e) {
     if (e && e.code === 'ENOENT') return { state: rule.empty(), problem: null, setAside: null };
     return setAside(courierDir, 'BUTTONS_UNREADABLE', nowMs);
@@ -37,16 +38,10 @@ async function setAside(courierDir, problem, nowMs) {
   return { state: rule.empty(), problem, setAside: name };
 }
 
-// Written whole: a temp file beside it, flushed to disk (fsync), then renamed over it, so a stop at any moment leaves
-// either the old file or the new one, never half of one. hooks.beforeRename (tests): runs between the two.
+// hooks.beforeRename (tests): runs between the temp file's flush and its rename.
 async function saveButtons(courierDir, state, hooks = {}) {
   if (!rule.check(state)) throw new Error('BUTTONS_INVALID');
-  await fsp.mkdir(courierDir, { recursive: true });
-  const tmp = path.join(courierDir, FILE + '.tmp');
-  const h = await fsp.open(tmp, 'w');
-  try { await h.writeFile(JSON.stringify(state) + '\n'); await h.sync(); } finally { await h.close(); }
-  if (hooks.beforeRename) await hooks.beforeRename(tmp);
-  await fsp.rename(tmp, path.join(courierDir, FILE));
+  await store.write(path.join(courierDir, FILE), JSON.stringify(state) + '\n', { beforeRename: hooks.beforeRename });
 }
 
 // The files a Daktronics button could play in this folder: regular files only (no folder, no link), never the safe

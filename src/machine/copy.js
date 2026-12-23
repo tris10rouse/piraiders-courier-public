@@ -11,7 +11,7 @@
 //   2. the file already there with the right bytes: nothing to do;
 //   3. the file to be replaced is open: FILE_IN_USE, nothing touched (hard rule 1);
 //   4. free space first: the size plus 10%, plus the old version when Previous is on the same drive: NO_SPACE;
-//   5. copy to "<name>.courier-new" in the same folder, check its size, MD5 and (when given) SHA-256: CHECKSUM_MISMATCH
+//   5. copy to "<name>.courier-new" in the same folder, flush it to the disk, check its size, MD5 and (when given) SHA-256: CHECKSUM_MISMATCH
 //      deletes the temp file and leaves the real file untouched;
 //   6. swap: the old file is renamed "<name>.courier-old" (Windows refuses this while a player holds the file: FILE_IN_USE,
 //      the temp file deleted), the new one takes the exact name, the old one moves to the courier's Previous folder
@@ -21,6 +21,7 @@ const fs = require('fs'), fsp = fs.promises, path = require('path'), crypto = re
 const plan = require('../core/copy.js');
 const { JOB_IDS } = require('../core/jobs.js');
 const ondisk = require('./ondisk.js');
+const store = require('./store.js');
 
 const PREVIOUS = 'Previous';
 const INDEX = 'index.json';
@@ -62,7 +63,7 @@ async function staysFree(file, hooks) {
   return true;
 }
 
-const DEFAULT_HOOKS = { fileInUse, freeBytes, sameDrive, wait, beforeSwap: () => {}, betweenRenames: () => {} };
+const DEFAULT_HOOKS = { fileInUse, freeBytes, sameDrive, wait, flush: store.flushFile, rename: fsp.rename, beforeSwap: () => {}, betweenRenames: () => {} };
 const hooksOf = h => ({ ...DEFAULT_HOOKS, ...(h || {}) });
 const IN_USE_CODES = new Set(['EBUSY', 'EPERM', 'EACCES']);
 
@@ -83,7 +84,7 @@ async function hashes(file) {
   const hit = hashCache.get(key);
   if (hit) return hit;
   const h = await readHashes(file);
-  if (h.size === st.size) remember(key, h);
+  if (hashKey(file, await fsp.stat(file)) === key) remember(key, h);   // never a file that changed while it was read
   return h;
 }
 
@@ -116,7 +117,7 @@ const previousRoot = courierDir => path.join(courierDir, PREVIOUS);
 
 async function loadIndex(courierDir) {
   let text;
-  try { text = await fsp.readFile(path.join(previousRoot(courierDir), INDEX), 'utf8'); } catch (e) {
+  try { text = await store.read(path.join(previousRoot(courierDir), INDEX)); } catch (e) {
     if (e && e.code === 'ENOENT') return { index: plan.emptyIndex(), problem: null };
     return { index: null, problem: 'PREVIOUS_UNREADABLE' };
   }
@@ -128,11 +129,7 @@ async function loadIndex(courierDir) {
 
 async function saveIndex(courierDir, index) {
   if (!plan.checkIndex(index)) throw new Error('PREVIOUS_INVALID');
-  const root = previousRoot(courierDir);
-  await fsp.mkdir(root, { recursive: true });
-  const tmp = path.join(root, INDEX + '.tmp');
-  await fsp.writeFile(tmp, JSON.stringify(index, null, 2) + '\n');
-  await fsp.rename(tmp, path.join(root, INDEX));
+  await store.write(path.join(previousRoot(courierDir), INDEX), JSON.stringify(index, null, 2) + '\n');
 }
 
 const relPath = (courierDir, rel) => path.join(previousRoot(courierDir), ...rel.split('/'));
@@ -141,8 +138,8 @@ const relPath = (courierDir, rel) => path.join(previousRoot(courierDir), ...rel.
 // (never a file that was already there: the copy refuses to overwrite, EEXIST), and so does a copy whose source
 // can't then be deleted. `ops` is for tests.
 async function moveFile(from, to, ops = fsp) {
-  try { await ops.rename(from, to); return; } catch (e) { if (!e || e.code !== 'EXDEV') throw e; }
-  try { await ops.copyFile(from, to, fs.constants.COPYFILE_EXCL); } catch (e) {
+  try { await store.retry(() => ops.rename(from, to)); return; } catch (e) { if (!e || e.code !== 'EXDEV') throw e; }
+  try { await ops.copyFile(from, to, fs.constants.COPYFILE_EXCL); await store.flushFile(to); } catch (e) {
     if (!e || e.code !== 'EEXIST') { try { await ops.unlink(to); } catch { /* nothing written */ } }
     throw e;
   }
@@ -199,7 +196,7 @@ async function recover(folder, savedName, ctx) {
   const real = path.join(folder, savedName), tmp = path.join(folder, plan.tempName(savedName)), old = path.join(folder, plan.oldName(savedName));
   if (!ctx.keepNew) await unlinkQuiet(tmp);
   if (!(await statOrNull(old))) return 'clean';
-  if (!(await statOrNull(real))) { await fsp.rename(old, real); return 'put_back'; }
+  if (!(await statOrNull(real))) { await store.retry(() => fsp.rename(old, real)); return 'put_back'; }
   await keepPrevious(ctx.courierDir, old, { job: ctx.job, savedName, fileKey: ctx.fileKey, version: null }, ctx.nowMs);
   return 'kept';
 }
@@ -249,8 +246,15 @@ async function deliver(opts) {
         if (e && e.code === 'ENOSPC') return out(false, 'NO_SPACE', { neededBytes: needed, freeBytes: free });
         throw e;
       }
-      if (!matches(await hashes(tmp), expect)) { await unlinkQuiet(tmp); return out(false, 'CHECKSUM_MISMATCH'); }
     }
+    // On the disk before it can take the real name: a power cut must never leave a video of the right size full of zeros,
+    // which known.json would then vouch for.
+    try { await hooks.flush(tmp); } catch (e) {
+      await unlinkQuiet(tmp);
+      if (e && e.code === 'ENOSPC') return out(false, 'NO_SPACE', { neededBytes: needed, freeBytes: free });
+      throw e;
+    }
+    if (!isReady && !matches(await hashes(tmp), expect)) { await unlinkQuiet(tmp); return out(false, 'CHECKSUM_MISMATCH'); }
     if (opts.stage) return out(true, 'STAGED');
     const checked = await hashes(tmp), was = await fsp.stat(tmp);
 
@@ -266,8 +270,9 @@ async function deliver(opts) {
       }
       await hooks.betweenRenames();
     }
-    try { await fsp.rename(tmp, real); } catch (e) {
-      if (cur) await fsp.rename(old, real);
+    // A virus scanner looking at the new file refuses this for a moment: tried again, so the real name is not left empty.
+    try { await store.retry(() => hooks.rename(tmp, real)); } catch (e) {
+      if (cur) await store.retry(() => hooks.rename(old, real));
       await unlinkQuiet(tmp);
       throw e;
     }
@@ -350,7 +355,7 @@ const restoredRule = require('../core/restore.js');
 
 async function loadRestored(courierDir) {
   let text;
-  try { text = await fsp.readFile(path.join(courierDir, RESTORED), 'utf8'); } catch (e) {
+  try { text = await store.read(path.join(courierDir, RESTORED)); } catch (e) {
     if (e && e.code === 'ENOENT') return { file: restoredRule.emptyRestored(), problem: null };
     return { file: null, problem: 'RESTORED_UNREADABLE' };
   }
@@ -360,12 +365,7 @@ async function loadRestored(courierDir) {
   return f ? { file: f, problem: null } : { file: null, problem: 'RESTORED_INVALID' };
 }
 
-async function writeJson(courierDir, name, value) {
-  const tmp = path.join(courierDir, name + '.tmp');
-  await fsp.mkdir(courierDir, { recursive: true });
-  await fsp.writeFile(tmp, JSON.stringify(value, null, 2) + '\n');
-  await fsp.rename(tmp, path.join(courierDir, name));
-}
+const writeJson = (courierDir, name, value) => store.write(path.join(courierDir, name), JSON.stringify(value, null, 2) + '\n');
 
 // Keeps `rec` (restore.js restoredRecord) in place of any earlier one for that file. A damaged file is never set
 // aside here (row C-023): its records could be his earlier restores, so the record waits in restored.pending.json,
@@ -387,7 +387,7 @@ const PENDING = 'restored.pending.json';
 
 async function loadPending(courierDir) {
   let text;
-  try { text = await fsp.readFile(path.join(courierDir, PENDING), 'utf8'); } catch (e) {
+  try { text = await store.read(path.join(courierDir, PENDING)); } catch (e) {
     if (e && e.code === 'ENOENT') return { file: restoredRule.emptyRestored(), problem: null };
     return { file: null, problem: 'RESTORE_PENDING_UNREADABLE' };
   }
@@ -464,7 +464,7 @@ async function tidyPrevious(courierDir, list, nowMs) {
   const go = plan.previousToClear(dated, list.schoolYear, nowMs);
   const going = new Set(go.records.map(r => r.id));
   const index = { ...dated, schoolYear: plan.nextSchoolYear(dated.schoolYear, list.schoolYear), records: dated.records.filter(r => !going.has(r.id)) };
-  await saveIndex(courierDir, index);
+  if (JSON.stringify(index) !== JSON.stringify(loaded.index)) await saveIndex(courierDir, index);   // asked at every pass
   const stuck = [];
   for (const r of go.records) {
     try { await fsp.unlink(relPath(courierDir, r.rel)); } catch (e) {

@@ -11,6 +11,7 @@ const fs = require('fs'), fsp = fs.promises, path = require('path'), crypto = re
 const core = require('../core/boardlist.js');
 const { safeReadFile } = require('../../vendor/engine/exchange-safe-read.cjs');
 const { exchangeOf } = require('./setup.js');
+const store = require('./store.js');
 
 const NM = path.join(__dirname, '..', '..', 'vendor', 'node_modules');
 const SCHEMA = path.join(__dirname, '..', 'core', 'contract', 'board-list.schema.json');
@@ -173,10 +174,7 @@ async function loadApplied(courierDir, boardKey) {
 }
 
 async function saveApplied(courierDir, boardKey, bytes) {
-  const file = appliedPath(courierDir, boardKey), tmp = file + '.tmp';
-  await fsp.mkdir(path.dirname(file), { recursive: true });
-  await fsp.writeFile(tmp, bytes);
-  await fsp.rename(tmp, file);
+  await store.write(appliedPath(courierDir, boardKey), bytes);
 }
 
 module.exports = { makeListValidator, makeValidator, readBoardList, observeFile, checkEntries, loadApplied, saveApplied, isPlaceholder, hashCache };
