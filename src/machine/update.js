@@ -31,6 +31,7 @@ const ondisk = require('./ondisk.js');
 const settingsStore = require('./settings.js');
 const setupStore = require('./setup.js');
 const store = require('./store.js');
+const { logFault } = require('../core/fault.js');
 const { copyTreeSafe } = require('./tree.js');
 const { safeReadFile } = require('../../vendor/engine/exchange-safe-read.cjs');
 
@@ -552,7 +553,7 @@ function createUpdater({ dir, log, pass, running, readKey, env = process.env, ho
   async function look() {
     if (busy) return null;
     busy = true;
-    try { return await lookOnce(); } catch { log('UPDATE_LOOK_FAILED'); return 'UPDATE_LOOK_FAILED'; } finally { busy = false; }
+    try { return await lookOnce(); } catch (e) { logFault(log, 'UPDATE_LOOK_FAILED', e); return 'UPDATE_LOOK_FAILED'; } finally { busy = false; }
   }
 
   async function lookOnce() {

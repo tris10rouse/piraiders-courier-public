@@ -81,10 +81,32 @@ const isPlaceholder = st => process.platform !== 'win32' && st.size > 0n && st.b
 const hashCache = new Map();
 const CACHE_MAX = 5000;
 
-// Finds drivePath under root and says what is there (the observation src/core/boardlist.js syncStep takes). size is
-// the list's size: a file of another size is not read. hooks (tests): { isPlaceholder, onChunk(bytesSoFar), chunk }.
+// Google Drive can leave a read waiting for ever (offline, or its app stuck), and Node can't call it back. A file that
+// gives nothing for STALL_MS is let go as 'changed', so the rest of the pass goes on; it is not opened again while that
+// read still hangs. Each hanging read keeps one of Node's few file threads (src/app/watcher.js gives the worker more),
+// so with MAX_STUCK of them nothing more is read from Drive until one ends.
+const STALL_MS = 3 * 60 * 1000, MAX_STUCK = 4;
+const stuck = new Set();
 async function observeFile(root, drivePath, size, hooks = {}) {
-  const h = { isPlaceholder, onChunk: () => {}, chunk: CHUNK, ...hooks };
+  const id = root + '|' + drivePath;
+  if (stuck.has(id) || stuck.size >= MAX_STUCK) return { kind: 'changed' };
+  const run = { gone: false };
+  let timer = null, giveUp;
+  const stalled = new Promise(resolve => { giveUp = () => { run.gone = true; stuck.add(id); resolve({ kind: 'changed' }); }; });
+  const step = () => {
+    if (run.gone) throw new Error('STALLED');
+    clearTimeout(timer);
+    timer = setTimeout(giveUp, hooks.stallMs || STALL_MS);
+  };
+  step();
+  const work = observe(root, drivePath, size, hooks, step).finally(() => { clearTimeout(timer); stuck.delete(id); });
+  return Promise.race([work, stalled]);
+}
+
+// Finds drivePath under root and says what is there (the observation src/core/boardlist.js syncStep takes). size is
+// the list's size: a file of another size is not read. hooks (tests): { isPlaceholder, onChunk(bytesSoFar), chunk, open, stallMs }.
+async function observe(root, drivePath, size, hooks, step) {
+  const h = { isPlaceholder, onChunk: () => {}, chunk: CHUNK, open: fsp.open, ...hooks };
   try {
     if (typeof root !== 'string' || !path.isAbsolute(root) || typeof drivePath !== 'string') return { kind: 'unsafe' };
     const segs = drivePath.split('/');
@@ -111,7 +133,7 @@ async function observeFile(root, drivePath, size, hooks = {}) {
     const key = file + '|' + signature(before);
     const hit = hashCache.get(key);
     if (hit) return { kind: 'read', ...hit };
-    const got = await readSteady(file, before, h);
+    const got = await readSteady(file, before, h, step);
     if (got.kind === 'read' && hashCache.size >= CACHE_MAX) hashCache.delete(hashCache.keys().next().value);
     if (got.kind === 'read') hashCache.set(key, { size: got.size, md5: got.md5, sha256: got.sha256 });
     return got;
@@ -123,8 +145,8 @@ async function observeFile(root, drivePath, size, hooks = {}) {
 
 // Reads the whole file, hashing as it goes; the same file (identity, size, times) before, during and after, else
 // 'changed' (Drive still writing it).
-async function readSteady(file, before, h) {
-  const fh = await fsp.open(file, fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW || 0));
+async function readSteady(file, before, h, step) {
+  const fh = await h.open(file, fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW || 0));
   try {
     if (signature(await fh.stat({ bigint: true })) !== signature(before)) return { kind: 'changed' };
     const md5 = crypto.createHash('md5'), sha = crypto.createHash('sha256');
@@ -133,6 +155,7 @@ async function readSteady(file, before, h) {
     for (;;) {
       const { bytesRead } = await fh.read(buf, 0, buf.length, null);
       if (bytesRead === 0) break;
+      step();
       n += bytesRead;
       md5.update(buf.subarray(0, bytesRead)); sha.update(buf.subarray(0, bytesRead));
       await h.onChunk(n);

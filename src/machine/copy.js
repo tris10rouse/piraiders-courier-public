@@ -6,7 +6,9 @@
 // opts.stage: get the next version ready only: steps 4 and 5, the checked copy left beside the real file as
 //   "<name>.courier-new", which is not looked at or touched (it may be playing). The result is STAGED. A later deliver
 //   of the same bytes finds that copy, checks it, and only has to swap; any other deliver deletes it.
-// opts.keepNew: with stillGo's HELD, the checked copy stays beside the real file too.
+// opts.keepNew: with stillGo's HELD, or a file found open only once the copy was made, the checked copy stays beside
+//   the real file too (ready: true), so a clip a player keeps repeating is not copied again at every pass.
+// INTERNAL_ERROR carries its cause (src/core/fault.js: a code, a source file of the courier's and a line).
 //   1. put right anything a crash left (recover);
 //   2. the file already there with the right bytes: nothing to do;
 //   3. the file to be replaced is open: FILE_IN_USE, nothing touched (hard rule 1);
@@ -22,6 +24,7 @@ const plan = require('../core/copy.js');
 const { JOB_IDS } = require('../core/jobs.js');
 const ondisk = require('./ondisk.js');
 const store = require('./store.js');
+const { causeOf } = require('../core/fault.js');
 
 const PREVIOUS = 'Previous';
 const INDEX = 'index.json';
@@ -258,14 +261,16 @@ async function deliver(opts) {
     if (opts.stage) return out(true, 'STAGED');
     const checked = await hashes(tmp), was = await fsp.stat(tmp);
 
+    const inUse = async () => { if (!opts.keepNew) await unlinkQuiet(tmp); return out(false, 'FILE_IN_USE', opts.keepNew ? { ready: true } : {}); };
+
     await hooks.beforeSwap();
-    if (cur && !(await staysFree(real, hooks))) { await unlinkQuiet(tmp); return out(false, 'FILE_IN_USE'); }
+    if (cur && !(await staysFree(real, hooks))) return inUse();
     if (opts.stillGo && !(await opts.stillGo())) { if (!opts.keepNew) await unlinkQuiet(tmp); return out(false, 'HELD'); }
     if (cur) {
-      if (hooks.fileInUse(real)) { await unlinkQuiet(tmp); return out(false, 'FILE_IN_USE'); }
+      if (hooks.fileInUse(real)) return inUse();
       try { await fsp.rename(real, old); } catch (e) {
+        if (e && IN_USE_CODES.has(e.code)) return inUse();
         await unlinkQuiet(tmp);
-        if (e && IN_USE_CODES.has(e.code)) return out(false, 'FILE_IN_USE');
         throw e;
       }
       await hooks.betweenRenames();
@@ -287,8 +292,8 @@ async function deliver(opts) {
       }
     }
     return out(true, 'DELIVERED', { replaced: !!cur, previousId });
-  } catch {
-    return out(false, 'INTERNAL_ERROR');
+  } catch (e) {
+    return out(false, 'INTERNAL_ERROR', { cause: causeOf(e) });
   }
 }
 

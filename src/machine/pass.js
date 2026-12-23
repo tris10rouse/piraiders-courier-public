@@ -55,6 +55,7 @@ const buttonStore = require('./buttons.js');
 const updateStore = require('./update.js');
 const knownStore = require('./known.js');
 const { cleanup } = require('./cleanup.js');
+const { logFault, logCause } = require('../core/fault.js');
 
 const PASS_MS = 10 * 60 * 1000;
 const LIST_CHECK_MS = 60 * 1000;
@@ -386,7 +387,7 @@ function createPass({ dir, log = () => {}, now = () => Date.now(), loadSetup, lo
         fileKey: p.e.fileKey, version: p.e.version, replacedVersion: await copy.replacedVersionOf(dir, p.job, folder, p.savedAs),
         hooks: hooks.copy, stillGo: () => !heldNow(p), keepNew: true,
       });
-      if (r.code === 'HELD') await noteStaged(p.job, folder, p.savedAs);   // its checked copy waits beside it
+      if (r.code === 'HELD' || r.ready) await noteStaged(p.job, folder, p.savedAs);   // its checked copy waits beside it
       if (r.ok) {
         try { await ondisk.recordOnDisk(dir, { job: p.job, savedName: p.savedAs, fileKey: p.e.fileKey, version: p.e.version, md5: p.e.md5, source: 'delivery' }); } catch { log('ONDISK_FAILED', jobIndex(p.job)); }
         if (rec) {
@@ -524,7 +525,7 @@ function createPass({ dir, log = () => {}, now = () => Date.now(), loadSetup, lo
       plans.sort((a, b) => decide.byOrder(a.order, b.order));
 
       for (const p of plans) if (p.job && p.savedAs) keep.add(p.job + '/' + String(p.savedAs).toLowerCase());
-      const done = new Map(), short = [], later = { files: 0, bytes: 0 };
+      const done = new Map(), short = [], later = { files: 0, bytes: 0 }, causes = new Map();
       let worked = false;
       const wait = job => { counts.waiting++; if (job) waiting[job] = (waiting[job] || 0) + 1; };
       for (const p of plans) {
@@ -588,10 +589,12 @@ function createPass({ dir, log = () => {}, now = () => Date.now(), loadSetup, lo
           if (w) await say(w.delivered({ ...delivery, size: p.e.size, md5: p.e.md5 }));
           continue;
         }
+        if (r.cause) causes.set(JSON.stringify(r.cause), r.cause);
         if (r.code === 'NO_SPACE') short.push({ job: p.job, neededBytes: r.neededBytes, freeBytes: r.freeBytes });
         await fail(r.code);
         wait(p.job);
       }
+      if (causes.size) { log('DELIVERY_ERROR', causes.size); for (const c of causes.values()) logCause(log, c); }
       const totals = decide.noSpaceTotals(short);
       for (const job of jobs.JOB_IDS) {
         if (totals[job]) { noSpaceJobs.add(job); if (w) await say(w.noSpace({ job, ...totals[job] })); }
@@ -608,7 +611,7 @@ function createPass({ dir, log = () => {}, now = () => Date.now(), loadSetup, lo
         seasonShort = later.files ? later : null;
       }
       wakeAtMs = wake;
-      try { await buttonsStep(boards, settings, states, w, say, nowMs); } catch { log('BUTTONS_FAILED'); }
+      try { await buttonsStep(boards, settings, states, w, say, nowMs); } catch (e) { logFault(log, 'BUTTONS_FAILED', e); }
     }
     if (w) await say(w.courierHeartbeat(decide.heartbeat({ boards: setup.boards, applied, states, waiting, free, paused: himPaused })));
     // Recent deliveries (C-021): kept even when its file can't be written (the pop-ups still come).
@@ -644,7 +647,7 @@ function createPass({ dir, log = () => {}, now = () => Date.now(), loadSetup, lo
       do {
         again = false;
         while (quiet) await quiet.catch(() => {});
-        try { last = await runOnce(); } catch { log('PASS_FAILED'); trouble = { code: 'PASS_FAILED', job: null, count: 1 }; last = { ran: false, failed: true }; }
+        try { last = await runOnce(); } catch (e) { logFault(log, 'PASS_FAILED', e); trouble = { code: 'PASS_FAILED', job: null, count: 1 }; last = { ran: false, failed: true }; }
         try { onDone(last); } catch { /* the tray redraws on its own timer too */ }
       } while (again);
       running = null;
@@ -654,8 +657,13 @@ function createPass({ dir, log = () => {}, now = () => Date.now(), loadSetup, lo
   }
 
   // A served board's list changed (size or time, as Drive for desktop shows it): a pass now, not in 10 minutes.
-  let lastSig = null;
+  let lastSig = null, looking = false;
   async function listsChanged() {
+    if (looking) return false;   // the last look still waits for Drive: never one more waiting behind it
+    looking = true;
+    try { return await lookAtLists(); } finally { looking = false; }
+  }
+  async function lookAtLists() {
     const { setup } = getSetup();
     if (!setup) return false;
     const parts = [], place = setupStore.exchangeOf(setup.root);

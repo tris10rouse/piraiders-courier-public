@@ -929,7 +929,7 @@ test('pass: one pass at a time; asked again while it runs, one more follows; a f
   assert.equal(a, b); assert.equal(b, c);
   await a;
   assert.equal(runs, 2, 'the pass and one more');
-  assert.deepEqual(log.codes(), ['PASS_FAILED']);
+  assert.deepEqual(log.codes(), ['PASS_FAILED', 'WHY_ERROR', 'AT_PASS'], 'and why: never the message, which could hold a name');
   assert.equal(typeof real, 'function');
 });
 
@@ -1237,4 +1237,52 @@ test('pass: a list that cannot be saved is obeyed all the same, but does not cou
   assert.deepEqual(w.pass.forUpdate().readAtMs, { BD0001: w.now });
   assert.ok(fs.existsSync(path.join(lists, 'BD0001.json')));
   cleanLogs(w.log);
+});
+
+test('pass: a clip a player keeps repeating is copied once, and goes in when the player lets go', async () => {
+  let copies = 0, open = false;
+  const hooks = { copy: { ...ROOM, fileInUse: () => open, flush: async () => { copies++; }, beforeSwap: () => { open = true; } } };
+  const w = world({ hooks });
+  w.list('BD0001', 1, [entry({ text: 'one' })]);
+  fs.writeFileSync(path.join(w.hype, 'hype-opening.mp4'), 'old');
+  await w.pass.runOnce();
+  assert.equal(w.read('hype-opening.mp4'), 'old');
+  assert.equal(w.read('hype-opening.mp4.courier-new'), 'one');
+  assert.equal(w.writer.kinds('deliveryFailed')[0][2], 'FILE_IN_USE');
+  // Off every list: the copy waiting beside it goes, his file stays.
+  const w2 = w.restart();
+  w.list('BD0001', 2, []);
+  await w2.runOnce();
+  assert.deepEqual(fs.readdirSync(w.hype), ['hype-opening.mp4']);
+  // Listed again and let go of: it goes in.
+  w.list('BD0001', 3, [entry({ text: 'one' })]);
+  open = false; hooks.copy.beforeSwap = () => {};
+  await w.restart().runOnce();
+  assert.equal(w.read('hype-opening.mp4'), 'one');
+  assert.equal(copies, 2);
+});
+
+test('pass: a copy that fails for an unknown reason logs why, once for every file it stopped', async () => {
+  const w = world({ hooks: { copy: { ...ROOM, flush: async () => { throw Object.assign(new Error('EIO: C:\\Hype Folder Marker'), { code: 'EIO' }); } } } });
+  w.list('BD0001', 1, [entry({ text: 'one' }), entry({ text: 'two', fileKey: 'EF0013', name: 'b.mp4', drivePath: 'Hype Videos/b.mp4' })].map((e, i) => (i ? { ...e, button: { ...e.button, buttonKey: 'BB0004' } } : e)));
+  await w.pass.runOnce();
+  assert.equal(w.log.codes().filter(c => c === 'DELIVERY_ERROR').length, 1);
+  assert.equal(w.log.codes().filter(c => c === 'WHY_EIO').length, 1);
+  assert.equal(w.writer.kinds('deliveryFailed').length, 2);
+  cleanLogs(w.log);
+});
+
+test('pass: one look at the lists at a time, however long Drive takes', async t => {
+  const w = world();
+  w.list('BD0001', 1, [entry({ text: 'one' })]);
+  let looks = 0, answer;
+  t.mock.method(fs.promises, 'stat', () => { looks++; return new Promise(r => { answer = r; }); });
+  const first = w.pass.listsChanged();
+  assert.equal(await w.pass.listsChanged(), false);
+  assert.equal(looks, 1);
+  answer({ size: 1, mtimeMs: 1 });
+  await first;
+  const next = w.pass.listsChanged();
+  answer({ size: 2, mtimeMs: 2 });
+  assert.equal(await next, true);
 });

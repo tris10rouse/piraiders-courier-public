@@ -9,6 +9,7 @@ const jobs = require('../core/jobs.js');
 const tray = require('../core/tray.js');
 const restoreRule = require('../core/restore.js');
 const setupWords = require('../core/setup.js');
+const { logFault } = require('../core/fault.js');
 
 const PAGE = path.join(__dirname, 'ui', 'window.html');
 const MAX_BODY = 1024;
@@ -304,7 +305,7 @@ function windowServer({ platform = process.platform, store, guide = null, pickFo
   }
 
   const server = http.createServer((req, res) => {
-    handle(req, res).catch(() => { log('WINDOW_ERROR'); try { send(res, 500, { ok: false, code: 'INTERNAL_ERROR' }); } catch { /* sent */ } });
+    handle(req, res).catch(e => { logFault(log, 'WINDOW_ERROR', e); try { send(res, 500, { ok: false, code: 'INTERNAL_ERROR' }); } catch { /* sent */ } });
   });
 
   function listen() {
