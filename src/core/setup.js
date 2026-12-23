@@ -185,7 +185,7 @@ function practiceScreen({ settings, items, drives, folders, nowMs }) {
     return {
       id: j.id, name: j.name, folder: (folders && folders[j.id]) || null,
       words: 'Would copy ' + plural(mine.length, 'file', 'files') + ', ' + sizeWords(bytes) + '.' +
-        (after === null ? '' : after >= 0 ? ' Space after: ' + sizeWords(after) + '.' : ' Not enough space: ' + sizeWords(-after) + ' more is needed.'),
+        (after === null ? '' : after >= 0 ? ' Space after: ' + sizeWords(after) + '.' : ' Not enough space for all of it: ' + sizeWords(-after) + ' more is needed. The nearest games come first.'),
       short: after !== null && after < 0,
       files: mine.map(i => ({ name: i.savedAs, size: sizeWords(i.size) })),
     };

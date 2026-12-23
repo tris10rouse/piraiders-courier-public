@@ -49,6 +49,7 @@ const setupStore = require('./setup.js');
 const pauseStore = require('./pause.js');
 const recentStore = require('./recent.js');
 const recentRule = require('../core/recent.js');
+const { neededBytes, hasRoom } = require('../core/copy.js');
 const buttonRule = require('../core/buttons.js');
 const buttonStore = require('./buttons.js');
 const updateStore = require('./update.js');
@@ -104,6 +105,7 @@ function createPass({ dir, log = () => {}, now = () => Date.now(), loadSetup, lo
   let trouble = null, troubleSince = {}, checkedAtMs = null, driveGoneMs = null, driveTold = false;
   let wakeAtMs = null;                    // when a file that waits for a game may go (start's one-minute timer looks)
   let quietFiles = 0, quietOffMs = 0;     // big files waiting for a game to end, and his "Copy now" until then
+  let seasonShort = null;                 // { files, bytes }: files for later games that wait for room
   const notStaged = new Set();            // next versions that couldn't be got ready: not tried again until they can go
   let known = null;                       // known.json, read once
   let staged = [];                        // the next versions got ready: { job, folder, savedName }
@@ -508,7 +510,7 @@ function createPass({ dir, log = () => {}, now = () => Date.now(), loadSetup, lo
       plans.sort((a, b) => decide.byOrder(a.order, b.order));
 
       for (const p of plans) if (p.job && p.savedAs) keep.add(p.job + '/' + String(p.savedAs).toLowerCase());
-      const done = new Map(), short = [];
+      const done = new Map(), short = [], later = { files: 0, bytes: 0 };
       let worked = false;
       const wait = job => { counts.waiting++; if (job) waiting[job] = (waiting[job] || 0) + 1; };
       for (const p of plans) {
@@ -527,6 +529,12 @@ function createPass({ dir, log = () => {}, now = () => Date.now(), loadSetup, lo
         if (p.step.action === 'read') {
           const until = quietOf(p);
           if (until !== null && !(await alreadyThere(settings.jobs[p.job].folder, p, true))) { quietNow++; wakeBy(until); wait(p.job); continue; }
+          // The whole season: a file for a later game goes in only while the drive keeps room for the next games and for recording.
+          if (decide.forLater(p.group.map(q => ({ list: q.b.doc, entry: q.e })), now()) && !(await alreadyThere(settings.jobs[p.job].folder, p))) {
+            let room = true;
+            try { room = hasRoom(neededBytes(p.e.size, 0) + decide.KEEP_FREE_BYTES, freeOf(settings.jobs[p.job].folder)); } catch { /* not known: the copy looks too */ }
+            if (!room) { later.files++; later.bytes += p.e.size; wait(p.job); continue; }
+          }
           worked = true;
           p.read = await look(p);
           p.step = stepOf(p);
@@ -582,6 +590,8 @@ function createPass({ dir, log = () => {}, now = () => Date.now(), loadSetup, lo
       if (!cut) {
         if (staged.length && boards.length === setup.boards.length) await clearStaged(keep);
         quietFiles = quietNow;
+        if (!!later.files !== !!seasonShort) log(later.files ? 'SEASON_NO_ROOM' : 'SEASON_ROOM', later.files);
+        seasonShort = later.files ? later : null;
       }
       wakeAtMs = wake;
       try { await buttonsStep(boards, settings, states, w, say, nowMs); } catch { log('BUTTONS_FAILED'); }
@@ -728,7 +738,7 @@ function createPass({ dir, log = () => {}, now = () => Date.now(), loadSetup, lo
     return trigger();
   }
 
-  return { start, stop, trigger, runOnce, listsChanged, forgetWriter, withoutWriter, forInstall, forUpdate, busy, oldFiles: clean.list, clearOut, quietOff, quietFiles: () => quietFiles, exclusive, notePending, recordRestored, dropPending, resetRestored,
+  return { start, stop, trigger, runOnce, listsChanged, forgetWriter, withoutWriter, forInstall, forUpdate, busy, oldFiles: clean.list, clearOut, quietOff, quietFiles: () => quietFiles, seasonShort: () => seasonShort, exclusive, notePending, recordRestored, dropPending, resetRestored,
     paused: () => pause, trouble: () => trouble, checkedAtMs: () => checkedAtMs, checkPause, buttons: () => buttonViews, buttonsLive, buttonsProblem: () => buttonsProblem, editButton, lists: () => Object.values(applied).map(a => a.doc),
     recent: async () => (recentState = await recentStore.loadRecent(dir)),
     lastDeliveryMs: () => (recentState ? recentRule.lastDeliveryMs(recentState) : null) };

@@ -201,10 +201,15 @@ function cleanWords(r) {
     r.kept ? files(r.kept) + ' stayed: changed or needed again since the list was shown.' : ''].filter(Boolean).join(' ');
 }
 
+// The whole season doesn't fit (src/core/pass.js forLater). short: { files, bytes }.
+const seasonWords = short => 'The whole season doesn’t fit on this machine. ' + (short.files === 1 ? '1 file for a later game (' : short.files + ' files for later games (') + sizeWords(short.bytes) +
+  (short.files === 1 ? ') waits' : ') wait') + ', so 20 GB stays free. Media for the next 7 days still comes in. To make room, use Clear out old files.';
+
 // What Check now answers, when the check brought nothing of its own to say. last: what the pass returned.
 function checkWords(st, last, more) {
   if (last && last.paused && Number.isSafeInteger(more.himPausedUntilMs)) return pausedWords(more.himPausedUntilMs) + '. Nothing is copied until then.';
   if (st.colour === 'red') return st.reason + '.';
+  if (more.seasonShort) return 'Checked. ' + seasonWords(more.seasonShort);
   if (last && last.waiting) return 'Checked. ' + last.waiting + (last.waiting === 1 ? ' file is' : ' files are') + ' waiting for Drive or for a game to end.';
   return 'Checked. Everything is up to date.';
 }
@@ -217,7 +222,8 @@ function jobsScreen(settings, settingsProblem, states, paused = null, more = {})
     status: st.colour === 'green' ? runningWords(more) : st.reason,
     colour: st.colour,
     checked: checkedWords(more),
-    quiet: more.quietFiles > 0 ? (more.quietFiles === 1 ? '1 big file waits' : more.quietFiles + ' big files wait') + ' until the game ends, so nothing slows the show.' : null,
+    quiet: more.quietFiles > 0 ? (more.quietFiles === 1 ? '1 file waits' : more.quietFiles + ' files wait') + ' until the game ends, so nothing slows the show.' : null,
+    season: more.seasonShort ? seasonWords(more.seasonShort) : null,
     version: typeof more.version === 'string' ? more.version : null,
     paused: paused && PAUSE_WORDS[paused] ? { code: paused, words: PAUSE_WORDS[paused], button: PAUSE_BUTTON, explain: PAUSE_EXPLAIN } : null,
     driveNote: driveNote(more.root, more.platform),

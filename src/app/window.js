@@ -263,8 +263,8 @@ function windowServer({ platform = process.platform, store, guide = null, pickFo
         if (typeof body.on !== 'boolean') return send(res, 400, { ok: false, code: 'BAD_REQUEST' });
         r = await store.playlist.turn(body.on);
       } else {
-        if (typeof body.user !== 'string' || !(body.password === null || typeof body.password === 'string')) return send(res, 400, { ok: false, code: 'BAD_REQUEST' });
-        r = await store.playlist.save({ user: body.user, password: body.password });
+        if (typeof body.user !== 'string' || !(body.password === null || typeof body.password === 'string') || !(body.presets === undefined || (body.presets && typeof body.presets === 'object'))) return send(res, 400, { ok: false, code: 'BAD_REQUEST' });
+        r = await store.playlist.save({ user: body.user, password: body.password, presets: body.presets });
       }
       return send(res, 200, { ok: r.ok, code: r.code, words: r.words, screen: screen() });
     }

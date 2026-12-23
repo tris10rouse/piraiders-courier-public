@@ -20,7 +20,7 @@ const PASSWORD = 'made-up & secret';
 // ---- a made-up TriCaster ----
 
 function tricaster({ auth = 'digest' } = {}) {
-  const t = { players: ['input1', 'ddr1', 'ddr2', 'ddr2_a', 'ddr2_b', 'gfx1', 'gfx1_a', 'gfx2'], live: 'TRUE', session: 'Friday', playlist: [], onAir: '', playing: false, seen: [], commands: [], accept: true, silent: false, answers: {}, dropAdds: false };
+  const t = { players: ['input1', 'ddr1', 'ddr2', 'ddr2_a', 'ddr2_b', 'gfx1', 'gfx1_a', 'gfx2'], live: 'TRUE', session: 'Friday', playlist: [], presets: {}, showAll: true, onAir: '', playing: false, seen: [], commands: [], accept: true, silent: false, answers: {}, dropAdds: false };
   const row = n => `<column name="${n}" index="1" on_pgm="${t.onAir === n}" on_prev="${t.onAir === n + ':preview'}"/>`;
   const server = http.createServer((req, res) => {
     let body = '';
@@ -41,11 +41,12 @@ function tricaster({ auth = 'digest' } = {}) {
       if (req.url === '/version') return res.end(`<product_information><product_name>Made-up TriCaster</product_name><session_name>${t.session}</session_name></product_information>`);
       if (req.url === '/v1/dictionary?key=tally') return res.end('<tally>' + t.players.map(row).join('') + '</tally>');
       if (req.url === '/v1/dictionary?key=shortcut_states') return res.end(`<shortcut_states><shortcut_state name="ddr2_play" value="${t.playing}" type="" sender=""/></shortcut_states>`);
-      if (req.url === '/v1/dictionary?key=ddr_playlist') return res.end('<ddr_playlist>' + t.playlist.map(p => `<clip path="${p}"/>`).join('') + '</ddr_playlist>');
+      if (req.url === '/v1/dictionary?key=ddr_playlist') return res.end('<ddr_playlist>' + t.playlist.concat(t.showAll ? Object.values(t.presets).flat() : []).map(p => `<clip path="${p}"/>`).join('') + '</ddr_playlist>');
       if (req.method === 'POST' && req.url === '/v1/shortcut') {
         t.commands.push(body);
         if (t.dropAdds) return req.destroy();
-        if (t.accept) t.playlist.push(/key="filename" value="([^"]*)"/.exec(body)[1]);
+        const to = /key="playlists" value="(\d+)"/.exec(body), at = to ? (t.presets[to[1]] = t.presets[to[1]] || []) : t.playlist;
+        if (t.accept) at.push(/key="filename" value="([^"]*)"/.exec(body)[1]);
         return res.end();
       }
       res.writeHead(404); res.end();
@@ -298,6 +299,66 @@ test('playlist: its file that cannot be read for a moment is never written over'
   assert.equal(read(file, 'utf8'), before);
   assert.equal(await w.p.look(), 'ADDED');
   assert.equal(t.commands.length, 1);
+  await t.close();
+});
+
+test('playlist: with a preset of its own, clips go there only, also when he has the same file in his; one the TriCaster does not report stops it', async () => {
+  const t = await tricaster(), w = await world(t), presets = { ...rule.noPresets(), ddr2: 7 };
+  const file = path.join(w.folder, 'Opening & hype.mp4');
+  t.playlist.push(file);
+  for (const bad of [{ ddr2: 7 }, { ...presets, ddr1: 0 }, { ...presets, ddr1: 100 }, { ...presets, ddr1: '3' }, { ...presets, ddr1: 1.5 }]) assert.equal((await w.p.save({ user: 'admin', password: PASSWORD, presets: bad })).code, 'BAD_INPUT');
+  assert.equal((await w.p.save({ user: 'admin', password: PASSWORD, presets })).ok, true);
+  await w.p.turn(true);
+  assert.equal(await w.p.look(), 'ADDED');
+  assert.match(t.commands[0], /<entry key="playlists" value="7"\/><entry key="select" value="false"\/>/);
+  assert.doesNotMatch(t.commands[0], /"current"/);
+  assert.deepEqual([t.playlist.length, t.presets[7].length], [1, 1]);
+  w.now += REST_MS; await w.p.look();
+  assert.equal(t.commands.length, 1, 'once');
+  // Another number needs another test before it is on again; the new preset gets the clip.
+  const moved = await w.p.save({ user: 'admin', password: null, presets: { ...presets, ddr2: 8 } });
+  assert.deepEqual([moved.ok, moved.screen.on, moved.screen.presets[1].preset], [true, false, 8]);
+  t.showAll = false; await w.p.turn(true); await w.p.look();
+  assert.match(w.p.screen().stopped, /^DDR 2: .*may only report the preset that is open/);
+  await t.close();
+});
+
+test('playlist: a clip the courier put in its preset is not taken for his when another player is picked', async () => {
+  const t = await tricaster(), w = await world(t);
+  await w.p.save({ user: 'admin', password: PASSWORD, presets: { ...rule.noPresets(), ddr2: 7 } }); await w.p.turn(true);
+  await w.p.look();
+  w.doc.files[0].tags = ['ddr1'];
+  assert.equal(await w.p.look(), 'MOVED');
+  t.presets[7].length = 0; w.now += REST_MS;
+  assert.equal(await w.p.look(), 'ADDED');
+  assert.deepEqual([t.commands.length, t.playlist.length], [2, 1]);
+  await t.close();
+});
+
+test('playlist: names what it added that no game still to come uses, and keeps the TriCaster’s report for him', async () => {
+  const t = await tricaster(), w = await world(t);
+  t.answers['/v1/dictionary?key=ddr_playlist'] = '<odd>its own layout</odd>';
+  t.answers['/v1/dictionary?key=shortcut_states'] = '<shortcut_states><shortcut_state name="ddr1_select_preset" value="2"/><shortcut_state name="other" value="private"/></shortcut_states>';
+  assert.equal((await w.p.save({ user: 'admin', password: PASSWORD })).code, 'NOT_UNDERSTOOD');
+  const text = fs.readFileSync(w.p.screen().report, 'utf8');
+  assert.match(text, /its own layout[\s\S]*ddr1_select_preset" value="2"/); assert.doesNotMatch(text, /private/);
+  t.answers = {}; await w.ready(); await w.p.look();
+  assert.equal(w.p.screen().leftOver, null);
+  w.doc.windows.push({ eventKey: 'EV0002', start: new Date(GAME + 900 * HOUR).toISOString(), end: new Date(GAME + 903 * HOUR).toISOString() });
+  w.doc.files[0].eventKeys.push('EV0002'); w.now = GAME + 4 * HOUR;
+  assert.equal(w.p.screen().leftOver, null, 'a game later in the season uses it');
+  w.doc.files[0].eventKeys.pop();
+  assert.match(w.p.screen().leftOver, /opening & hype\.mp4 \(DDR 2\)\.$/);
+  await t.close();
+});
+
+test('playlist: settings saved before presets are kept', async () => {
+  const t = await tricaster(), w = await world(t);
+  await w.ready();
+  const f = path.join(w.dir, FILE), v = JSON.parse(fs.readFileSync(f, 'utf8')); delete v.presets; v.configVersion = 1;
+  fs.writeFileSync(f, JSON.stringify(v));
+  assert.deepEqual([loadConfig(w.dir).on, loadConfig(w.dir).presets], [true, rule.noPresets()]);
+  assert.equal(await w.p.look(), 'ADDED');
   await t.close();
 });
 

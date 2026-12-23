@@ -11,7 +11,7 @@ const pauseStore = require('./pause.js');
 const copy = require('./copy.js');
 const { powershell } = require('./keystore.js');
 
-const FILE = 'playlist.json';
+const FILE = 'playlist.json', REPORT = 'TriCaster playlist report.txt';
 const HOST = '127.0.0.1', PORT = 80, TIMEOUT_MS = 4000, MAX_ANSWER = 4 * 1024 * 1024, MAX_FILE = 1024 * 1024;
 // Looked at every minute; once a look has an answer that won't change by itself soon, the TriCaster is left alone this
 // long, unless other clips are wanted.
@@ -98,7 +98,8 @@ function client({ port, login }) {
       if (got === null) throw fault('NOT_UNDERSTOOD');
       return got;
     },
-    add: (player, file) => ask('POST', '/v1/shortcut', rule.addCommand(player, file)),
+    add: (player, file, preset) => ask('POST', '/v1/shortcut', rule.addCommand(player, file, preset)),
+    report: async () => (await ask('GET', '/v1/dictionary?key=ddr_playlist')) + '\n\n' + rule.openPresets(await ask('GET', '/v1/dictionary?key=shortcut_states')) + '\n',
   };
 }
 
@@ -137,20 +138,22 @@ function createPlaylist({ dir, log = () => {}, now = () => Date.now(), lists = (
   // One file to its player. Answers true when it was added, 'MOVED' when it waits for him to take it out of its old player.
   async function addOne(tc, session, { player, file }) {
     let config = loadConfig(dir);
-    if (config.stopped.includes(player) || rule.isTried(config, session, player, file)) return false;
-    const before = await tc.count(file);
+    const place = rule.placeOf(config, player), preset = config.presets[player];
+    if (config.stopped.includes(player) || rule.isTried(config, session, place, file)) return false;
+    // In the courier's own preset only what it put there itself counts: he may have copied the same file to his own.
+    const seen = await tc.count(file), before = preset === null ? seen : 0;
     // Already in a player: never a second copy. Put there by the courier before he changed his pick, it waits; else it's his own.
-    if (before && rule.triedElsewhere(config, session, player, file)) return 'MOVED';
+    if (before && rule.triedElsewhere(config, session, place, file)) return 'MOVED';
     if (before) { saveConfig(dir, rule.markTried(config, session, 'own', file)); return false; }
-    config = rule.markTried(config, session, player, file);
+    config = rule.markTried(config, session, place, file);
     await tc.clear(player);
     holdAll();
     // Written down first, so a stop or a lost answer never adds it twice.
     saveConfig(dir, config);
     let there = false;
     try {
-      await tc.add(player, file);
-      for (let i = 0; i < CONFIRM_TRIES && !there; i++) { await wait(CONFIRM_MS); there = await tc.count(file) > 0; }
+      await tc.add(player, file, preset);
+      for (let i = 0; i < CONFIRM_TRIES && !there; i++) { await wait(CONFIRM_MS); there = await tc.count(file) > (preset === null ? 0 : seen); }
     } catch { there = false; }
     if (!there) { saveConfig(dir, { ...config, stopped: config.stopped.concat(player) }); log('PLAYLIST_UNCONFIRMED'); }
     return there;
@@ -190,26 +193,29 @@ function createPlaylist({ dir, log = () => {}, now = () => Date.now(), lists = (
 
   const screen = () => {
     if (!mine()) return null;
-    try { return rule.playlistScreen('TriCaster', loadConfig(dir), status); } catch { return { ...rule.playlistScreen('TriCaster', rule.emptyConfig(), null), status: rule.words('STORE_FAILED') }; }
+    try { const c = loadConfig(dir); return rule.playlistScreen('TriCaster', c, status, { leftOver: rule.leftOver(c, lists(), now()), report: fs.existsSync(path.join(dir, REPORT)) ? path.join(dir, REPORT) : null }); } catch { return { ...rule.playlistScreen('TriCaster', rule.emptyConfig(), null), status: rule.words('STORE_FAILED') }; }
   };
   // A change stops a look that is under way before its next command, and never leaves half a change behind.
   const change = fn => { changing++; return inTurn(fn).catch(e => answer(false, rule.WORDS[e && e.code] ? e.code : 'INTERNAL_ERROR')).finally(() => { changing--; }); };
   const answer = (ok, code, said) => ({ ok, code, words: said || rule.words(code), screen: screen() });
 
   // Save and test: only reads from the TriCaster. New choices leave it off until he switches it on.
-  async function save({ user, password }) {
-    const old = loadConfig(dir);
-    if (!mine() || !rule.goodUser(user) || !(password === null ? old.protected !== null && old.user === user : rule.goodPassword(password))) return answer(false, 'BAD_INPUT');
+  async function save({ user, password, presets }) {
+    const old = loadConfig(dir), picked = presets || old.presets;
+    if (!mine() || !rule.goodPresets(picked) || !rule.goodUser(user) || !(password === null ? old.protected !== null && old.user === user : rule.goodPassword(password))) return answer(false, 'BAD_INPUT');
     let kept = old.protected;
     if (password !== null) { try { kept = await run('protect', Buffer.from('p' + password, 'utf8').toString('base64')); } catch { return answer(false, 'KEY_STORE_FAILED'); } }
-    const same = old.on && old.user === user && password === null;
-    let config = { ...old, on: false, tested: false, user, protected: kept, stopped: [] }, product = null, code = null;
+    const same = old.on && old.user === user && password === null && JSON.stringify(old.presets) === JSON.stringify(picked);
+    let config = { ...old, presets: picked, on: false, tested: false, user, protected: kept, stopped: [] }, product = null, code = null;
     const lacks = [];
     try {
       const tc = await connect(config);
       product = await tc.session();
       // On air is fine: nothing is added now.
       for (const p of Object.keys(rule.PLAYERS)) { try { await tc.clear(p); } catch (e) { if (e.code === 'NO_PLAYER') lacks.push(rule.PLAYERS[p]); else if (e.code !== 'ON_AIR') throw e; } }
+      // Kept in the courier's own folder for him to send: its layout isn't documented (issue #17). It has his clips' names and paths, so it is never logged.
+      const text = await tc.report();
+      try { fs.writeFileSync(path.join(dir, REPORT), text, { mode: 0o600 }); } catch { log('PLAYLIST_REPORT_FAILED'); }
       await tc.count('courier-test');
     } catch (e) { code = rule.WORDS[e && e.code] ? e.code : 'INTERNAL_ERROR'; }
     config = { ...config, tested: code === null, on: code === null && same };

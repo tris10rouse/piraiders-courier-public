@@ -78,9 +78,12 @@ test('tray: files not arriving turn the dot red with why; every reason fits the 
   assert.equal(sc.checked, 'Last checked 4:10 pm');
   assert.equal(sc.version, '0.2.0-build.9');
   assert.equal(tray.jobsScreen(arena(), null, ok, null, { checking: true }).checked, 'Checking now…');
-  assert.match(tray.jobsScreen(arena(), null, ok, null, { quietFiles: 2 }).quiet, /^2 big files wait until the game ends/);
+  assert.match(tray.jobsScreen(arena(), null, ok, null, { quietFiles: 2 }).quiet, /^2 files wait until the game ends/);
   assert.equal(tray.jobsScreen(arena(), null, ok, null, { quietFiles: 0 }).quiet, null);
   const green = { colour: 'green' };
+  const seasonShort = { files: 12, bytes: 40e9 };
+  assert.match(tray.jobsScreen(arena(), null, ok, null, { seasonShort }).season, /^The whole season doesn’t fit on this machine\. 12 files for later games \(40\.0 GB\) wait, so 20 GB stays free\./);
+  assert.match(tray.checkWords(green, { waiting: 12 }, { seasonShort }), /^Checked\. The whole season/);
   assert.equal(tray.checkWords(green, { waiting: 0 }, {}), 'Checked. Everything is up to date.');
   assert.match(tray.checkWords(green, { waiting: 2 }, {}), /2 files are waiting/);
   assert.equal(tray.checkWords({ colour: 'red', reason: 'X' }, { waiting: 2 }, {}), 'X.');

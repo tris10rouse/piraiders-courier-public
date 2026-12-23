@@ -194,7 +194,7 @@ test('update: going back while the new courier runs waits for a copy and for a g
   updater.clearCopy(dir);
   assert.ok(await waitFor(() => logCodes(dir).includes('UPDATE_WAIT_HOLD'), 30000), 'then it waits for the hold');
   assert.equal(updater.versionOf(path.join(dir, 'program')), '0.1.0-build.3', 'not gone back during the hold');
-  assert.ok(await instance.ask(dir, 'status'), 'the new courier (its watcher) is still running');
+  assert.ok(await waitFor(() => instance.ask(dir, 'status')), 'the new courier (its watcher) is still running');   // a busy machine can miss one ask
   assert.equal(updater.installerAlive(dir, Date.now()), true, 'the installer beats while it waits');
   // The game moves to next week: the hold is over.
   fs.writeFileSync(path.join(dir, 'Lists', 'BD0001.json'), JSON.stringify(list('BD0001', [game(Date.now() + 7 * 24 * HOUR, Date.now() + 7 * 24 * HOUR + 3 * HOUR)])));
