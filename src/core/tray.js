@@ -12,7 +12,7 @@ const MACHINE_NAMES = Object.freeze({
   arena_laptop: 'Arena laptop',
   stadium_daktronics_pc: 'Stadium Daktronics PC',
   tricaster: 'TriCaster',
-  replay: 'Replay machine',
+  replay: '3Play',
 });
 
 // A job's problem in his words (the job's name goes in front).
@@ -367,6 +367,7 @@ function buttonsScreen(settings, settingsProblem, states, live, buttonsProblem =
     problem: problem ? (SETTINGS_WORDS[problem] || SETTINGS_WORDS.SETTINGS_UNREADABLE) : null,
     buttonsProblem: (buttonsProblem && BUTTONS_PROBLEM_WORDS[buttonsProblem]) || null,
     picks,
+    noButtons: jobs.ownList(settings && settings.machineType),
     boards: (lv.boards || []).map(v => {
       const sync = v.synced && !v.unsent ? 'synced' : v.unsent ? 'unsent' : 'waiting';
       return {

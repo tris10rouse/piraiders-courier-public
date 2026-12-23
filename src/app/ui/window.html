@@ -347,7 +347,7 @@ function drawSetup(sc, said) {
   if (sc.rootProblem) s1.append(el('p', 'problem', sc.rootProblem));
   if (sc.root && !sc.rootProblem) {
     const bx = el('div', 'boards');
-    bx.append(el('p', 'hint', 'Tick the playback systems this machine serves (as its row in the Scheduler says):'));
+    bx.append(el('p', 'hint', sc.boardsHint));
     if (!sc.boards.length) bx.append(el('p', 'problem', 'No playback systems found yet. The Scheduler publishes them; Google Drive may take a minute to bring them here.'));
     const boxes = [];
     for (const b of sc.boards) {
@@ -544,6 +544,8 @@ function drawButtons(sc, said) {
         t.append(tr);
       }
       box.append(t);
+    } else if (sc.noButtons) {
+      if (!b.toMake.length) box.append(el('p', 'hint', 'No media for this machine yet.'));
     } else {
       box.append(el('p', 'hint', 'No buttons on this playback system’s list yet.'));
     }
@@ -577,10 +579,10 @@ function drawButtons(sc, said) {
       for (const w of why) addRow.append(el('span', 'hint', w));
       inp.focus();
     });
-    box.append(addRow);
+    if (!sc.noButtons) box.append(addRow);
     if (b.toMake.length) {
       const tm = el('div', 'tomake');
-      tm.append(el('p', 'hint', 'Media waiting for a Daktronics button (each is on your to-do in the Scheduler, the name ready to copy):'));
+      tm.append(el('p', 'hint', sc.noButtons ? 'Media the Scheduler sends to this machine’s folders:' : 'Media waiting for a Daktronics button (each is on your to-do in the Scheduler, the name ready to copy):'));
       for (const m of b.toMake) {
         const p = el('p');
         p.append(el('span', 'vname', m.fileName), el('span', 'hint', ' · ' + (m.jobName || '') + ' · '), el('span', 'chk ' + m.check, m.checkWords));
@@ -590,7 +592,8 @@ function drawButtons(sc, said) {
     }
     main.append(box);
   }
-  main.append(el('p', 'note', 'Type a button’s name exactly as it shows in Daktronics. The courier always saves under the file name a button plays, so the button never needs pointing again. Changes here go to the Scheduler, which shows the same list in Library › Board (a sport’s set) and Settings › General › Playback Systems › Recurring media (the rest).'));
+  if (sc.noButtons) main.append(el('p', 'note', 'This machine has no Daktronics buttons. To change what comes here, put the media on it in the Scheduler’s Media Router.'));
+  else main.append(el('p', 'note', 'Type a button’s name exactly as it shows in Daktronics. The courier always saves under the file name a button plays, so the button never needs pointing again. Changes here go to the Scheduler, which shows the same list in Library › Board (a sport’s set) and Settings › General › Playback Systems › Recurring media (the rest).'));
 }
 
 async function buttonAct(boardKey, body, control) {

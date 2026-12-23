@@ -595,6 +595,21 @@ test('page: the Buttons screen draws each button, renames, points and adds throu
   assert.ok(p.main.textContent.includes('Saved. It goes to the Scheduler with the next report.'));
 });
 
+test('page: a TriCaster has no buttons: its media is listed, with nothing to add and no to-do', async () => {
+  const s = jobs.defaultSettings('tricaster');
+  s.jobs.hype_videos.folder = 'D:\\Clips';
+  const files = { hype_videos: ['Intro.mp4'], game_night_stills: null };
+  const page = async entries => {
+    const p = fakePage(tray.buttonsScreen(s, null, okStates(s), { problem: null, files, boards: [{ boardName: 'TriCaster', ...rule.boardView('BD0012', docOf(entries), rule.empty(), hypeOnly, files) }] }), () => ({}));
+    await settle(); await settle();
+    return p.main.textContent;
+  };
+  const text = await page([entry({ fileKey: 'EF0100', text: 'a', suggested: 'Intro.mp4' })]);
+  for (const w of ['Media the Scheduler sends to this machine’s folders:', 'Intro.mp4', '✓ already there', 'This machine has no Daktronics buttons.']) assert.ok(text.includes(w), w);
+  for (const w of ['Add a button', 'to-do', 'No buttons on']) assert.ok(!text.includes(w), w);
+  assert.ok((await page([])).includes('No media for this machine yet.'));
+});
+
 test('page: hostile button and file names render as text only and round-trip unchanged through Rename', async () => {
   const s = jobs.defaultSettings('arena_laptop');
   s.jobs.hype_videos.folder = 'D:\\Hype';

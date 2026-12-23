@@ -91,7 +91,6 @@ test('his words: nothing he reads in the tray, the window or the guided setup sa
 
 test('his words: the window, the guided setup and the practice run say "playback system"', () => {
   for (const words of [
-    'Tick the playback systems this machine serves (as its row in the Scheduler says):',
     'No playback systems found yet. The Scheduler publishes them; Google Drive may take a minute to bring them here.',
     'No playback system’s list has been read on this machine yet. The buttons show once the courier has read its playback systems’ lists.',
     'No buttons on this playback system’s list yet.',
@@ -100,6 +99,7 @@ test('his words: the window, the guided setup and the practice run say "playback
   assert.equal(tray.BUTTON_WORDS.BUTTON_TOO_MANY, 'A playback system holds at most 100 buttons here, so nothing was added.');
   assert.equal(tray.BUTTON_WORDS.BUTTON_NO_LIST, 'The courier hasn’t read this playback system’s list yet. Try again in a minute.');
   const sc = rule.setupScreen({ settings: null, settingsProblem: null, states: [], draft: null, done: false, found: [{ boardKey: 'BD0002', boardName: null }], rootOk: true, paired: null });
+  assert.equal(sc.boardsHint, 'Tick the playback systems this machine serves (as its row in the Scheduler says):');
   assert.equal(sc.boards[0].name, 'Playback system BD0002 (its list can’t be read yet)');
   const p = rule.practiceScreen({ settings: null, items: [{ served: false, job: null, savedAs: null, size: 0, state: 'other_board' }], drives: [], folders: {}, nowMs: 0 });
   assert.deepEqual(p.lines, ['Nothing to copy right now.', 'Would skip 1 (other playback systems).']);

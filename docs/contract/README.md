@@ -8,6 +8,7 @@ consume as written and each amendment with its reason and source file.
 | Contract | Text | Schema |
 |---|---|---|
 | Board lists `piraiders-board-list/1` (`To Boards/<boardKey>/list.json`) | `board-list.md` (P1–P7, L1–L12; the colours file) | `board-list.schema.json`, `colours.schema.json` |
+| A TriCaster's or 3Play's own list (contract 1.2; the same schema, agreed with the Scheduler, whose copy is `docs/engine/courier/machine-list.md`) | `machine-list.md` (O1–O6) | `board-list.schema.json` |
 | Engine reports version 2 `piraiders-engine-report/2` | `report-2.md` (R1–R12 amended, D1–D6) | `report-2.schema.json` |
 | Engine reports version 3 `piraiders-engine-report/3` (contract 1.1, frozen) | `report-3.md` (`button_check` only; B1–B3) | `report-3.schema.json` |
 | Courier updates: release manifest `piraiders-courier-release/1` and the update note `piraiders-courier-update/1` (format 1, agreed (Dec 4, 2026); row C-037) | `updates.md` (U1-U6, M1-M5, N1-N8, I1-I7; its agreement is its § 7) | `release-manifest.schema.json`, `update-note.schema.json` |

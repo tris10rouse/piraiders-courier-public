@@ -21,9 +21,12 @@ const JOB_STATES = Object.freeze(['off', 'ok', 'NO_FOLDER', 'FOLDER_MISSING', 'F
 const MACHINE_TYPES = Object.freeze({
   arena_laptop: ['hype_videos', 'game_night_stills', 'logos'],
   stadium_daktronics_pc: ['hype_videos', 'game_night_stills', 'logos', 'school_colours'],
-  tricaster: [],
-  replay: [],
+  tricaster: ['hype_videos', 'game_night_stills'],
+  replay: ['hype_videos', 'game_night_stills'],
 });
+// Machines with a list of their own (docs/contract/machine-list.md): what is on it plays from the folder, with no buttons.
+const OWN_LIST = Object.freeze(['tricaster', 'replay']);
+const ownList = type => OWN_LIST.includes(type);
 
 const SETTINGS_VERSION = 1;
 const SETTINGS_MAX_BYTES = 65536;
@@ -119,6 +122,6 @@ function serialiseSettings(settings) {
 }
 
 module.exports = {
-  JOBS, JOB_IDS, JOB_STATES, MACHINE_TYPES, SETTINGS_VERSION,
+  JOBS, JOB_IDS, JOB_STATES, MACHINE_TYPES, ownList, SETTINGS_VERSION,
   defaultSettings, localFolder, driveSetting, jobFor, savedName, jobState, problems, parseSettings, serialiseSettings,
 };

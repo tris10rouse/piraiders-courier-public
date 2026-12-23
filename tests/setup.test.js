@@ -121,10 +121,16 @@ test('setup: the four steps, each done only when its part is chosen; Start deliv
   const states = s => jobs.JOB_IDS.map(id => ({ job: id, state: jobs.jobState(s.jobs[id], { exists: true, writable: true }) }));
   const none = jobs.defaultSettings(null);
   let sc = rule.setupScreen({ settings: none, settingsProblem: null, states: states(none), draft: null, done: false, found: [], rootOk: false, paired: null });
-  assert.deepEqual(sc.machines.map(m => m.label), ['Arena laptop', 'Stadium Daktronics PC', 'TriCaster (later)', 'Replay (later)']);
+  assert.deepEqual(sc.machines.map(m => m.label), ['Arena laptop', 'Stadium Daktronics PC', 'TriCaster', '3Play']);
   assert.deepEqual(sc.steps, { 1: false, 2: false, 3: false });
   assert.equal(sc.canStart, false);
   assert.equal(sc.startProblem, 'Choose which machine this is first (step 1).');
+  assert.match(sc.boardsHint, /^Tick the playback systems this machine serves/);
+  for (const t of ['tricaster', 'replay']) {
+    const own = rule.setupScreen({ settings: jobs.defaultSettings(t), settingsProblem: null, states: states(jobs.defaultSettings(t)), draft: null, done: false, found: [], rootOk: false, paired: null });
+    assert.match(own.boardsHint, /^Tick only this machine’s own name.*Pair… on its row in the Scheduler first/);
+    assert.deepEqual([own.jobs.map(j => j.name), own.canStart], [['Videos', 'Game-night stills'], false]);
+  }
   const s = jobs.defaultSettings('arena_laptop');
   const draft = { draftVersion: 1, root: 'G:\\My Drive\\PiRaiders', boards: ['BD0001'], installationId: null };
   const found = [{ boardKey: 'BD0001', boardName: 'East gym' }, { boardKey: 'BD0002', boardName: null }];

@@ -22,8 +22,8 @@ const KEY_ID = /^k[0-9]{1,4}$/;
 const MACHINES = Object.freeze([
   { id: 'arena_laptop', label: 'Arena laptop' },
   { id: 'stadium_daktronics_pc', label: 'Stadium Daktronics PC' },
-  { id: 'tricaster', label: 'TriCaster (later)' },
-  { id: 'replay', label: 'Replay (later)' },
+  { id: 'tricaster', label: 'TriCaster' },
+  { id: 'replay', label: '3Play' },
 ]);
 
 // The draft: { draftVersion: 1, root, boards, installationId }, each of the last three possibly empty.
@@ -137,6 +137,9 @@ function setupScreen({ settings, settingsProblem, states, draft, done, found, ro
     driveHint: tray.DRIVE_WORDS.stream,
     driveNote: tray.driveNote(d.root, platform),
     boards: (found || []).map(f => ({ boardKey: f.boardKey, name: f.boardName || 'Playback system ' + f.boardKey + ' (its list can’t be read yet)', ticked: d.boards.includes(f.boardKey) })),
+    boardsHint: jobs.ownList(machineType)
+      ? 'Tick only this machine’s own name. If it isn’t here, press Pair… on its row in the Scheduler first (step 2 says where), then wait a minute for Google Drive:'
+      : 'Tick the playback systems this machine serves (as its row in the Scheduler says):',
     missingBoards: d.boards.filter(b => !(found || []).some(f => f.boardKey === b)).length,
     paired: step2 ? { keyId: paired.keyId } : null,
     leaves: leafChoices(leaves, d.installationId, nowMs),

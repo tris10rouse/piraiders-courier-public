@@ -111,6 +111,32 @@ test('pass: a ready file is copied by the safe copy and reported delivered; the 
   cleanLogs(w.log);
 });
 
+test('pass: a TriCaster copies its own list (no buttons) once its folders are picked, holds it during the game, and says so for its own key', async () => {
+  const w = world({ boards: ['BD0012'] });
+  const s = jobs.defaultSettings('tricaster');
+  store.saveSettings(w.dir, s);
+  const own = (o, name) => ({ ...entry({ tags: [], eventKeys: ['EV0101'], drivePath: 'Event Files/EV0101/' + o.text + '.bin', ...o }), button: null, suggestedFileName: name });
+  const files = [own({ fileKey: 'EF0100', text: 'intro' }, 'Intro.mp4'), own({ fileKey: 'EF0101', kind: 'picture', text: 'one' }, 'Seniors 1.png'), own({ fileKey: 'EF0102', kind: 'picture', text: 'two' }, 'Seniors 2.png')];
+  const tonight = [game('EV0101', NOW + HOUR, NOW + 3 * HOUR)];
+  w.list('BD0012', 1, files, tonight);
+  let r = await w.pass.runOnce();
+  assert.equal(r.delivered, 0, 'no folder picked: nothing is copied');
+  assert.deepEqual([fs.readdirSync(w.hype), fs.readdirSync(w.logos)], [[], []]);
+  s.jobs.hype_videos.folder = w.hype; s.jobs.game_night_stills.folder = w.hype;   // one folder for both
+  store.saveSettings(w.dir, s);
+  r = await w.pass.runOnce();
+  assert.deepEqual([r.delivered, r.failed], [3, 0]);
+  assert.deepEqual(fs.readdirSync(w.hype).filter(n => /\./.test(n)).sort(), ['Intro.mp4', 'Seniors 1.png', 'Seniors 2.png']);
+  assert.deepEqual([...new Set(w.writer.kinds('delivered').map(c => c[1].boardKey))], ['BD0012']);
+  w.now = NOW + 2 * HOUR;
+  w.list('BD0012', 2, [own({ fileKey: 'EF0100', version: 2, text: 'intro again' }, 'Intro.mp4'), ...files.slice(1)], tonight);
+  r = await w.pass.runOnce();
+  assert.deepEqual([r.waiting, w.read('Intro.mp4')], [1, 'intro'], 'never replaced during its game');
+  w.now = NOW + 4 * HOUR;
+  await w.pass.runOnce();
+  assert.equal(w.read('Intro.mp4'), 'intro again', 'after the game');
+});
+
 test('pass: a file used by tonight\'s game is held from its start until its end (hard rule 1); Send now in that game lifts it', async () => {
   const w = world();
   const old = entry({ text: 'old version', eventKeys: ['EV0101'] });
