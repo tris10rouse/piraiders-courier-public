@@ -43,7 +43,8 @@ function checkConfig(v) {
 const triedIn = (config, session) => (config.sessions.find(s => s.name === session) || { tried: [] }).tried;
 // A clip is asked for once per player in each TriCaster session, so one he takes out never comes back by itself.
 const triedKey = (player, file) => player + '|' + file.toLowerCase();
-const isTried = (config, session, player, file) => triedIn(config, session).includes(triedKey(player, file));
+// 'own': a file he put in a player himself, so the courier leaves it alone for the whole session, whatever is picked.
+const isTried = (config, session, player, file) => [player, 'own'].some(p => triedIn(config, session).includes(triedKey(p, file)));
 const triedElsewhere = (config, session, player, file) => Object.keys(PLAYERS).some(p => p !== player && isTried(config, session, p, file));
 function markTried(config, session, player, file) {
   const mine = { name: session, tried: triedIn(config, session).concat(triedKey(player, file)).slice(-MAX_TRIED) };
@@ -56,7 +57,7 @@ const nearGame = (docs, nowMs) => docs.some(d => d.windows.some(w => ms(w.start)
 
 const playerOf = e => (Array.isArray(e.tags) && e.tags.find(isPlayer)) || (e.kind === 'video' ? 'ddr1' : 'gfx1');
 // The videos and pictures for games that start within a day, in the lists' order: [{ job, player, savedName, size, md5 }],
-// one per saved name in a job's folder.
+// one per saved name in a job's folder and player.
 function wanted(docs, settings, nowMs) {
   const out = [], seen = new Set();
   for (const d of docs) {
@@ -64,10 +65,10 @@ function wanted(docs, settings, nowMs) {
     for (const e of d.files) {
       const job = jobs.jobFor(e, settings);
       if (!JOBS.includes(job) || !e.eventKeys.some(k => soon.has(k))) continue;
-      const name = jobs.savedName(e), key = job + '|' + String(name).toLowerCase();
+      const name = jobs.savedName(e), player = playerOf(e), key = [job, player, String(name).toLowerCase()].join('|');
       if (!name || seen.has(key)) continue;
       seen.add(key);
-      out.push({ job, player: playerOf(e), savedName: name, size: e.size, md5: e.md5 });
+      out.push({ job, player, savedName: name, size: e.size, md5: e.md5 });
     }
   }
   return out;
@@ -111,12 +112,12 @@ function isPlaying(text, player) {
   return mine.some(s => /\bvalue="(true|1)"/i.test(s));
 }
 // GET /v1/dictionary?key=ddr_playlist: its layout isn't documented, so this counts the whole values that are the
-// clip's path, its file name or its name alone, in any player. null when it doesn't look like a playlist at all.
+// clip's path or its file name, in any player. (Not its name alone: a playlist or another file may be called that.) null when it doesn't look like a playlist at all.
 function countClip(text, file) {
   if (!/^\s*(<\?xml[^>]*>\s*)?</.test(text) || !/<[^>]*(ddr|gfx|playlist)/i.test(text) || /<html/i.test(text)) return null;
-  const name = file.split(/[\\/]/).pop().toLowerCase(), bare = name.replace(/\.[^.]*$/, '');
+  const name = file.split(/[\\/]/).pop().toLowerCase();
   const values = [...text.matchAll(/"([^"]*)"|'([^']*)'|>([^<>]+)</g)].map(m => unxml(m[1] ?? m[2] ?? m[3]).trim().toLowerCase());
-  return values.filter(v => v === bare || v.split(/[\\/]/).pop() === name).length;
+  return values.filter(v => v.split(/[\\/]/).pop() === name).length;
 }
 
 // ---- his words ----
@@ -128,6 +129,8 @@ const WORDS = Object.freeze({
   ADDED: 'On. The media for the next game is in its players, or was already added once.',
   NEAR_GAME: 'On. A game is on or starts within half an hour, so nothing is added until it ends.',
   ON_AIR: 'On. A player is on program or preview or playing, so its media waits until it isn’t.',
+  MOVED: 'On. A file whose player was changed is still in its old player. Take it out there, and the courier adds it to the new one.',
+  STORE_FAILED: 'The courier couldn’t read its own settings file for this, so nothing was added or changed. It tries again by itself.',
   PAUSED: 'On, but deliveries are paused, so nothing is added.',
   NOT_ANSWERING: 'The TriCaster isn’t answering, so nothing is added. The courier tries again by itself.',
   NO_SESSION: 'No TriCaster session is open, so there is nowhere to add to yet.',

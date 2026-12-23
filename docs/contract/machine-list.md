@@ -12,6 +12,8 @@ a list of its own.
   no files, as S-h.
 - **O3. What is on it.** Only the pictures and videos someone put on that machine for a game from today to 7 days on, and,
   on a game set to play on that machine, those put on no system. Nothing goes there by default. No logos, no colours file.
+  `windows` has every game at the machine's venue in those days, with media here or not (1.3), so nothing is added to a player
+  during any of them.
 - **O4. Names.** `button` is always null; `suggestedFileName` is the media's name made file-safe, with its real
   extension. Several pictures under one name are separate files numbered in order (`Seniors 1.png`, `Seniors 2.png`).
   Two games with different files (or sets) under one name: the earlier game's go first, the next's after it ends (P3).

@@ -21,12 +21,12 @@ const CONFIRM_TRIES = 4, CONFIRM_MS = 500;
 const fault = code => Object.assign(new Error(code), { code });
 const md5 = s => crypto.createHash('md5').update(s, 'utf8').digest('hex');
 
+// No file yet, or a damaged one, is off. A file that can't be read right now throws, so it is never written over.
 function loadConfig(dir) {
-  try {
-    const file = path.join(dir, FILE);
-    if (fs.statSync(file).size > MAX_FILE) return rule.emptyConfig();
-    return rule.checkConfig(JSON.parse(fs.readFileSync(file, 'utf8'))) || rule.emptyConfig();
-  } catch { return rule.emptyConfig(); }
+  let text;
+  try { text = fs.readFileSync(path.join(dir, FILE), 'utf8'); } catch (e) { if (e && e.code === 'ENOENT') return rule.emptyConfig(); throw fault('STORE_FAILED'); }
+  if (text.length > MAX_FILE) return rule.emptyConfig();
+  try { return rule.checkConfig(JSON.parse(text)) || rule.emptyConfig(); } catch { return rule.emptyConfig(); }
 }
 function saveConfig(dir, config) {
   if (!rule.checkConfig(config)) throw fault('INTERNAL_ERROR');
@@ -105,7 +105,7 @@ function client({ port, login }) {
 // lists() → the lists the pass last applied. run, port, wait: tests only.
 function createPlaylist({ dir, log = () => {}, now = () => Date.now(), lists = () => [], run = powershell(process.env), port = PORT,
   wait = t => new Promise(r => setTimeout(r, t)), loadSettings = () => settingsStore.loadSettings(dir) }) {
-  let status = null, told = null, chain = Promise.resolve(), login = null, rest = { until: 0, files: '' }, timer = null;
+  let status = null, told = null, chain = Promise.resolve(), login = null, changing = 0, rest = { until: 0, files: '' }, timer = null;
   const inTurn = fn => { const p = chain.then(fn); chain = p.then(() => {}, () => {}); return p; };
   const mine = () => { const { settings, problem } = loadSettings(); return !problem && settings && settings.machineType === 'tricaster' ? settings : null; };
   const connect = async config => {
@@ -117,8 +117,8 @@ function createPlaylist({ dir, log = () => {}, now = () => Date.now(), lists = (
   };
   const set = code => { status = code; if (code !== told) log('PLAYLIST_' + code); told = code; return code; };
   const paused = () => { try { return pauseStore.loadPause(dir, now()).untilMs !== null; } catch { return false; } };
-  // Looked at again right before every command: a game may have come near, or the player gone on air.
-  const holdAll = () => { if (rule.nearGame(lists(), now())) throw fault('NEAR_GAME'); if (paused()) throw fault('PAUSED'); };
+  // Looked at again right before every command: a game may have come near, or he pressed Pause or Switch off.
+  const holdAll = () => { if (changing || !mine()) throw fault('STOPPED'); if (rule.nearGame(lists(), now())) throw fault('NEAR_GAME'); if (paused()) throw fault('PAUSED'); };
 
   // The media that is on this machine, whole, in its job's folder: [{ player, file }].
   async function copied(settings) {
@@ -134,14 +134,15 @@ function createPlaylist({ dir, log = () => {}, now = () => Date.now(), lists = (
     return { files: out, all: want.length };
   }
 
-  // One file to its player. Answers true when it was added.
+  // One file to its player. Answers true when it was added, 'MOVED' when it waits for him to take it out of its old player.
   async function addOne(tc, session, { player, file }) {
     let config = loadConfig(dir);
     if (config.stopped.includes(player) || rule.isTried(config, session, player, file)) return false;
     const before = await tc.count(file);
+    // Already in a player: never a second copy. Put there by the courier before he changed his pick, it waits; else it's his own.
+    if (before && rule.triedElsewhere(config, session, player, file)) return 'MOVED';
+    if (before) { saveConfig(dir, rule.markTried(config, session, 'own', file)); return false; }
     config = rule.markTried(config, session, player, file);
-    // Already in a player, and not because the courier put it in another one before he changed his pick: his own, left alone.
-    if (before && !rule.triedElsewhere(config, session, player, file)) { saveConfig(dir, config); return false; }
     await tc.clear(player);
     holdAll();
     // Written down first, so a stop or a lost answer never adds it twice.
@@ -149,16 +150,18 @@ function createPlaylist({ dir, log = () => {}, now = () => Date.now(), lists = (
     let there = false;
     try {
       await tc.add(player, file);
-      for (let i = 0; i < CONFIRM_TRIES && !there; i++) { await wait(CONFIRM_MS); there = await tc.count(file) > before; }
+      for (let i = 0; i < CONFIRM_TRIES && !there; i++) { await wait(CONFIRM_MS); there = await tc.count(file) > 0; }
     } catch { there = false; }
     if (!there) { saveConfig(dir, { ...config, stopped: config.stopped.concat(player) }); log('PLAYLIST_UNCONFIRMED'); }
     return there;
   }
 
   async function look() {
-    const settings = mine(), config = loadConfig(dir);
+    const settings = mine();
+    let config;
+    try { config = loadConfig(dir); } catch { return settings ? set('STORE_FAILED') : null; }
     if (!settings || !config.on) return null;
-    let added = 0, wants = '';
+    let moved = false, added = 0, wants = '';
     const rested = code => { rest = { until: now() + REST_MS, files: wants }; return set(code); };
     try {
       holdAll();
@@ -170,21 +173,27 @@ function createPlaylist({ dir, log = () => {}, now = () => Date.now(), lists = (
       const waits = {};   // player -> why nothing more goes to it in this look
       for (const f of files) {
         if (waits[f.player]) continue;
-        try { if (await addOne(tc, session, f)) added++; } catch (e) {
+        try { const r = await addOne(tc, session, f); if (r === 'MOVED') moved = true; else if (r) added++; } catch (e) {
           if (!e || (e.code !== 'ON_AIR' && e.code !== 'NO_PLAYER')) throw e;
           waits[f.player] = e.code;
         }
       }
       const why = Object.values(waits);
       if (why.includes('ON_AIR')) return set('ON_AIR');
-      return rested(why.length ? 'NO_PLAYER' : files.length < all ? 'READY' : 'ADDED');
+      return rested(why.length ? 'NO_PLAYER' : moved ? 'MOVED' : files.length < all ? 'READY' : 'ADDED');
     } catch (e) {
+      if (e && e.code === 'STOPPED') return null;
       const code = rule.WORDS[e && e.code] ? e.code : 'INTERNAL_ERROR';
       return code === 'NEAR_GAME' || code === 'PAUSED' ? set(code) : rested(code);
     } finally { if (added) log('PLAYLIST_CLIPS', added); }
   }
 
-  const screen = () => (mine() ? rule.playlistScreen('TriCaster', loadConfig(dir), status) : null);
+  const screen = () => {
+    if (!mine()) return null;
+    try { return rule.playlistScreen('TriCaster', loadConfig(dir), status); } catch { return { ...rule.playlistScreen('TriCaster', rule.emptyConfig(), null), status: rule.words('STORE_FAILED') }; }
+  };
+  // A change stops a look that is under way before its next command, and never leaves half a change behind.
+  const change = fn => { changing++; return inTurn(fn).catch(e => answer(false, rule.WORDS[e && e.code] ? e.code : 'INTERNAL_ERROR')).finally(() => { changing--; }); };
   const answer = (ok, code, said) => ({ ok, code, words: said || rule.words(code), screen: screen() });
 
   // Save and test: only reads from the TriCaster. New choices leave it off until he switches it on.
@@ -221,7 +230,7 @@ function createPlaylist({ dir, log = () => {}, now = () => Date.now(), lists = (
   function start() { timer = setInterval(() => { inTurn(look).catch(() => log('PLAYLIST_INTERNAL_ERROR')); }, LOOK_MS); timer.unref(); }
   function stop() { clearInterval(timer); }
 
-  return { start, stop, look: () => inTurn(look), save: v => inTurn(() => save(v)), turn: on => inTurn(() => turn(on)), screen };
+  return { start, stop, look: () => inTurn(look), save: v => change(() => save(v)), turn: on => change(() => turn(on)), screen };
 }
 
 module.exports = { createPlaylist, loadConfig, saveConfig, authorise, FILE, REST_MS };

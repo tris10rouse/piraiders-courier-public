@@ -213,10 +213,19 @@ test('playlist: each file goes to its player: the one picked in the Scheduler, e
   t.onAir = '';
   assert.equal(await w.p.look(), 'ADDED');
   assert.deepEqual(sent().slice(3), ['gfx1,B', 'gfx1,C']);
-  // Another player picked later: added there too, the old one left for him.
+  // Another player picked later: never a second copy; it goes there once he takes the old one out.
   w.doc.files[0].tags = ['ddr2'];
+  assert.equal(await w.p.look(), 'MOVED');
+  assert.equal(sent().length, 5);
+  t.playlist = t.playlist.filter(p => !p.endsWith('A.mp4')); w.now += REST_MS;
+  assert.equal(await w.p.look(), 'ADDED');
+  assert.deepEqual(sent().slice(5), ['ddr2,A']);
+  // One he put in himself stays his, whatever player is picked.
+  w.doc.files.push(clip(w.folder, 'Own.mp4', 'own', ['EV0001'], { tags: ['ddr1'] })); t.playlist.push(path.join(w.folder, 'Own.mp4')); await w.known();
   await w.p.look();
-  assert.deepEqual([sent().slice(5), t.playlist.length], [['ddr2,A'], 6]);
+  w.doc.files[5].tags = ['ddr2'];
+  assert.equal(await w.p.look(), 'ADDED');
+  assert.equal(sent().length, 6);
   // A TriCaster without GFX 2: the test says so and the others still work.
   t.players = t.players.filter(p => p !== 'gfx2');
   const r = await w.p.save({ user: 'admin', password: PASSWORD });
@@ -257,6 +266,39 @@ test('playlist: basic sign-in and none work too; the password is kept protected 
     assert.equal((await w.p.save({ user: 'ad:min', password: 'x' })).code, 'BAD_INPUT');
     await t.close();
   }
+});
+
+test('playlist: Switch off stops a look under way; a playlist called like the file is not the file', async () => {
+  const t = await tricaster(), w = await world(t);
+  t.playlist.push('Opening &#38; hype');
+  w.doc.files.push(clip(w.folder, 'Second.mp4', 'two'), clip(w.folder, 'Third.mp4', 'three'));
+  await w.known();
+  await w.ready();
+  let off = null;
+  w.opts.wait = async () => { off = off || w.p.turn(false); };
+  w.p = createPlaylist(w.opts);
+  assert.equal(await w.p.look(), null);
+  assert.equal((await off).ok, true);
+  assert.deepEqual([t.commands.length, loadConfig(w.dir).on], [1, false]);
+  await t.close();
+});
+
+test('playlist: its file that cannot be read for a moment is never written over', async () => {
+  const t = await tricaster(), w = await world(t), file = path.join(w.dir, FILE), read = fs.readFileSync;
+  await w.ready(); await w.p.look();
+  const before = read(file, 'utf8');
+  t.playlist.length = 0; w.now += REST_MS;
+  fs.readFileSync = (p, ...a) => { if (p === file) throw Object.assign(new Error('busy'), { code: 'EBUSY' }); return read(p, ...a); };
+  try {
+    assert.equal(await w.p.look(), 'STORE_FAILED');
+    assert.equal((await w.p.turn(false)).code, 'STORE_FAILED');
+    assert.equal((await w.p.save({ user: 'admin', password: 'x' })).code, 'STORE_FAILED');
+    assert.match(w.p.screen().status, /^The courier couldn’t read/);
+  } finally { fs.readFileSync = read; }
+  assert.equal(read(file, 'utf8'), before);
+  assert.equal(await w.p.look(), 'ADDED');
+  assert.equal(t.commands.length, 1);
+  await t.close();
 });
 
 test('playlist: only a TriCaster has it, and a damaged file means off', async () => {
