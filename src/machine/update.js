@@ -393,7 +393,7 @@ async function unzip(zipFile, outDir, { top = PACKAGE_TOP, limits = ZIP_LIMITS }
     if (en.csize > 0) steps.push(fs.createReadStream(zipFile, { start: en.data, end: en.data + en.csize - 1 }));
     else steps.push(require('stream').Readable.from([]));
     if (en.method === 8) steps.push(zlib.createInflateRaw());
-    steps.push(count, fs.createWriteStream(dest, { flags: 'wx' }));
+    steps.push(count, fs.createWriteStream(dest, { flags: 'wx', flush: true }));
     try { await pipeline(...steps); } catch (e) { if (e && e.code === 'ENOSPC') throw e; bad(); }
     if (n !== en.usize || (crc >>> 0) !== en.crc) bad();
     written += n;

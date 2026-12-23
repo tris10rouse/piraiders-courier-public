@@ -63,10 +63,12 @@ async function forgetOnDisk(courierDir, job, savedName) {
 async function recordOnDisk(courierDir, rec) {
   const file = await loadForChange(courierDir);
   const k = key(rec.job, rec.savedName);
-  const records = file.records.filter(x => key(x.job, x.savedName) !== k);
-  records.push({ job: rec.job, savedName: rec.savedName, fileKey: rec.fileKey === undefined ? null : rec.fileKey,
-    version: rec.version === undefined ? null : rec.version, md5: rec.md5, source: sourceOf(rec) });
-  await save(courierDir, records);
+  const next = { job: rec.job, savedName: rec.savedName, fileKey: rec.fileKey === undefined ? null : rec.fileKey,
+    version: rec.version === undefined ? null : rec.version, md5: rec.md5, source: sourceOf(rec) };
+  // A pass records every file it finds already in place: nothing is written while nothing changed.
+  const was = file.records.find(x => key(x.job, x.savedName) === k);
+  if (was && Object.keys(next).every(f => was[f] === next[f])) return;
+  await save(courierDir, file.records.filter(x => key(x.job, x.savedName) !== k).concat([next]));
 }
 
 module.exports = { loadOnDisk, onDiskFor, recordOnDisk, forgetOnDisk, sourceOf, FILE };

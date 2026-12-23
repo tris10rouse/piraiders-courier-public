@@ -31,7 +31,8 @@ function retrySync(fn, waits = WAITS_MS) {
 }
 
 const read = file => retry(() => fsp.readFile(file, 'utf8'));
-const readSync = file => retrySync(() => fs.readFileSync(file, 'utf8'));
+// Read for every file of a pass (pause.json), so one short wait only: a lasting refusal must not hold up the courier.
+const readSync = file => retrySync(() => fs.readFileSync(file, 'utf8'), [20]);
 
 // opts: mode (a new file's); flush: false for a file that is only a memory or a sign of life; tmp: the temp file's name,
 // for a file two processes write; beforeRename(tmp): tests.
