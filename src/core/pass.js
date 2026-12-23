@@ -55,13 +55,27 @@ function nextUseMs(list, entry, nowMs) {
   return starts.length ? Math.min(...starts) : Infinity;
 }
 
+// The whole season (docs/contract/season-list.md): a game's file that no listed game needs in the next WEEK_MS. A list names
+// 50 games at most, so on a full list a game's own file (EF…) with none is for a game later still. uses: every use of the one saved file.
+// Such a file never goes in while a game is on, and only while the drive keeps KEEP_FREE_BYTES free after it, so a
+// season's media never fills the drive the machine records to, nor takes the room the next games need.
+const WEEK_MS = 7 * 24 * 60 * 60 * 1000, KEEP_FREE_BYTES = 20 * 1000 * 1000 * 1000, MAX_GAMES = 50;
+function forLater(uses, nowMs) {
+  return uses.every(u => {
+    if (u.entry.sendNow) return false;
+    const next = nextUseMs(u.list, u.entry, nowMs);
+    return next === Infinity ? u.list.windows.length >= MAX_GAMES && /^EF/.test(u.entry.fileKey) && u.entry.eventKeys.length === 0 : next > nowMs + WEEK_MS;
+  });
+}
+
 // Quiet during games: while a game is on at any playback system this machine serves, a big file (over BIG_BYTES) that no
-// game needs in the next NEED_SOON_MS waits, unread, so nothing heavy runs beside the show. His Send now goes ahead.
+// game needs in the next NEED_SOON_MS waits, unread, so nothing heavy runs beside the show; so does every file for
+// later in the season, whatever its size. His Send now goes ahead.
 // lists: every applied list; uses: [{ list, entry }], every use of the one saved file.
 // Returns when to look again (the first of the games on now to end), or null when it needn't wait.
 const BIG_BYTES = 50 * 1000 * 1000, NEED_SOON_MS = 12 * 60 * 60 * 1000;
 function quietUntil(lists, uses, nowMs) {
-  if (!uses.some(u => u.entry.size > BIG_BYTES)) return null;
+  if (!uses.some(u => u.entry.size > BIG_BYTES) && !forLater(uses, nowMs)) return null;
   const ends = lists.flatMap(l => l.windows).filter(w => Date.parse(w.start) <= nowMs && nowMs < Date.parse(w.end)).map(w => Date.parse(w.end));
   if (!ends.length) return null;
   for (const u of uses) {
@@ -126,4 +140,4 @@ function listLogCode(result) {
   return result.startsWith('LIST_') || result === 'NO_LIST' || result === 'DRIVE_FOLDER_INVALID' ? result : 'LIST_' + result;
 }
 
-module.exports = { beforeRead, afterRead, noSpaceTotals, heartbeat, listLogCode, troubleNow, orderOf, byOrder, quietUntil, BIG_BYTES, TROUBLE_AFTER_MS, MAX_WAITING };
+module.exports = { beforeRead, afterRead, noSpaceTotals, heartbeat, listLogCode, troubleNow, orderOf, byOrder, quietUntil, forLater, BIG_BYTES, KEEP_FREE_BYTES, TROUBLE_AFTER_MS, MAX_WAITING };

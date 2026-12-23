@@ -676,6 +676,33 @@ test('pass: a list that changes while a pass works goes first; what was done is 
   assert.equal(w.pass.trouble(), null);
 });
 
+test('pass: a file for later in the season waits for a game to end whatever its size, and for room that leaves 20 GB; this week\'s does not', async () => {
+  const core = require('../src/core/pass.js');
+  const week = game('EV0101', NOW + 100 * HOUR, NOW + 103 * HOUR), later = game('EV0102', NOW + 400 * HOUR, NOW + 403 * HOUR);
+  const file = (n, eventKeys, o) => { const e = entry({ text: 'video ' + n, fileKey: 'EF000' + n, name: n + '.mp4', drivePath: 'Hype Videos/' + n + '.mp4', eventKeys, ...o }); e.button.buttonKey = 'BB000' + n; return e; };
+  const use = (e, windows) => [{ list: { windows }, entry: e }];
+  assert.deepEqual([core.forLater(use(file(1, ['EV0101']), [week, later]), NOW), core.forLater(use(file(1, ['EV0102']), [week, later]), NOW), core.forLater(use(file(1, ['EV0101', 'EV0102']), [week, later]), NOW)], [false, true, false]);
+  assert.equal(core.forLater(use(file(1, []), [week]), NOW), false, 'a file no game uses');
+  assert.equal(core.forLater(use(file(1, []), Array(50).fill(week)), NOW), true, 'a full list: a game after its 50th');
+  assert.equal(core.forLater([...use(file(1, ['EV0102']), [later]), ...use(file(1, ['EV0101']), [week])], NOW), false, 'another list needs it this week');
+  assert.equal(core.quietUntil([{ windows: [game('EV0103', NOW - HOUR, NOW + HOUR), later] }], use(file(1, ['EV0102']), [later]), NOW), NOW + HOUR);
+  let free = core.KEEP_FREE_BYTES + 5;
+  const w = world({ hooks: { freeBytes: () => free } });
+  w.list('BD0001', 12, [file(1, ['EV0102']), file(2, ['EV0101'])], [week, later]);
+  await w.pass.runOnce();
+  assert.deepEqual([fs.existsSync(path.join(w.hype, '1.mp4')), w.read('2.mp4')], [false, 'video 2']);
+  assert.deepEqual([w.pass.seasonShort(), w.pass.trouble()], [{ files: 1, bytes: 7 }, null]);
+  assert.equal(w.writer.kinds('deliveryFailed').length + w.writer.kinds('noSpace').length, 0, 'nothing is wrong: it waits');
+  free = 1e12;
+  await w.pass.runOnce();
+  assert.deepEqual([w.read('1.mp4'), w.pass.seasonShort()], ['video 1', null]);
+  free = 0;
+  await w.pass.runOnce();
+  assert.equal(w.pass.seasonShort(), null, 'already here');
+  assert.deepEqual((await w.pass.oldFiles()).files, [], 'a file for a later game is never old');
+  cleanLogs(w.log);
+});
+
 test('pass: big files no game needs soon wait, unread, while a game is on; Copy now and the end of the game let them go', async () => {
   const core = require('../src/core/pass.js');
   const list = (windows, over) => ({ list: { windows }, entry: { size: core.BIG_BYTES + 1, eventKeys: [], sendNow: null, ...over } });

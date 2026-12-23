@@ -7,16 +7,22 @@
 //
 // The TriCaster takes commands over HTTP (Vizrt's Automation, Integration & Control guide, 8.3). The command here,
 // <player>_add_to_playlist, is in the TriCaster's own shortcuts_cfg.xml (ddr1 to ddr4, gfx1, gfx2), not in that guide: `select` false "prevents the
-// normal selection and potential play head change", no `index` means the end of the playlist. It is the only command
+// normal selection and potential play head change", no `index` means the end of the playlist, `playlists` is a preset's number, open or
+// not (`current` is the open one). It is the only command
 // this courier has: nothing here can play, switch, select, move or remove anything.
+//
+// The courier's own preset: with a preset number picked for a player, clips go to that preset and nowhere else, whatever is
+// open, for him to copy from. Whether the TriCaster's report shows a preset that isn't open is not known yet (issue #17); when it
+// doesn't, the first clip can't be confirmed and that player stops.
 //
 // A clip put at the end of a playlist that is playing through would play next, so nothing is added from half an hour
 // before a game on this machine's list until it ends, nor while that player is on program or preview or playing.
 const jobs = require('./jobs.js');
 
-const CONFIG_VERSION = 1;
+const CONFIG_VERSION = 2;
 const PLAYERS = Object.freeze({ ddr1: 'DDR 1', ddr2: 'DDR 2', gfx1: 'GFX 1', gfx2: 'GFX 2' });
 const isPlayer = v => typeof v === 'string' && Object.prototype.hasOwnProperty.call(PLAYERS, v);
+const MAX_PRESET = 99;
 const JOBS = Object.freeze(['hype_videos', 'game_night_stills']);
 const BEFORE_GAME_MS = 30 * 60 * 1000;
 const AHEAD_MS = 24 * 3600e3;          // clips for games that start within a day, not the whole week's
@@ -27,9 +33,14 @@ const line = (v, max) => typeof v === 'string' && v.length <= max && !/[\u0000-\
 const goodUser = v => line(v, 64) && v.length >= 1 && !/[:"\\]/.test(v);
 const goodPassword = v => line(v, 128);
 
-const emptyConfig = () => ({ configVersion: CONFIG_VERSION, on: false, tested: false, user: null, protected: null, stopped: [], sessions: [] });
+const noPresets = () => Object.fromEntries(Object.keys(PLAYERS).map(p => [p, null]));
+const goodPresets = v => isPlain(v) && Object.keys(v).sort().join() === Object.keys(PLAYERS).sort().join() &&
+  Object.values(v).every(n => n === null || (Number.isSafeInteger(n) && n >= 1 && n <= MAX_PRESET));
+const emptyConfig = () => ({ configVersion: CONFIG_VERSION, on: false, tested: false, user: null, protected: null, presets: noPresets(), stopped: [], sessions: [] });
 function checkConfig(v) {
+  if (isPlain(v) && v.configVersion === 1 && v.presets === undefined) v = { ...v, configVersion: CONFIG_VERSION, presets: noPresets() };   // before presets
   if (!isPlain(v) || Object.keys(v).sort().join() !== Object.keys(emptyConfig()).sort().join() || v.configVersion !== CONFIG_VERSION) return null;
+  if (!goodPresets(v.presets)) return null;
   if (typeof v.on !== 'boolean' || typeof v.tested !== 'boolean') return null;
   if (!Array.isArray(v.stopped) || !v.stopped.every(isPlayer) || new Set(v.stopped).size !== v.stopped.length) return null;
   if (!(v.user === null || goodUser(v.user))) return null;
@@ -42,9 +53,11 @@ function checkConfig(v) {
 
 const triedIn = (config, session) => (config.sessions.find(s => s.name === session) || { tried: [] }).tried;
 // A clip is asked for once per player in each TriCaster session, so one he takes out never comes back by itself.
-const triedKey = (player, file) => player + '|' + file.toLowerCase();
+// Where: the player, or the courier's own preset in it ('ddr1#5').
+const triedKey = (where, file) => where + '|' + file.toLowerCase();
+const placeOf = (config, player) => (config.presets[player] === null ? player : player + '#' + config.presets[player]);
 // 'own': a file he put in a player himself, so the courier leaves it alone for the whole session, whatever is picked.
-const isTried = (config, session, player, file) => [player, 'own'].some(p => triedIn(config, session).includes(triedKey(p, file)));
+const isTried = (config, session, place, file) => (place.includes('#') ? [place] : [place, 'own']).some(p => triedIn(config, session).includes(triedKey(p, file)));
 const triedElsewhere = (config, session, player, file) => Object.keys(PLAYERS).some(p => p !== player && isTried(config, session, p, file));
 function markTried(config, session, player, file) {
   const mine = { name: session, tried: triedIn(config, session).concat(triedKey(player, file)).slice(-MAX_TRIED) };
@@ -74,6 +87,19 @@ function wanted(docs, settings, nowMs) {
   return out;
 }
 
+// What the courier added in its newest session that no game still to come uses: [{ where, name }]. He takes them out; the
+// courier can't (it has no command that removes).
+function leftOver(config, docs, nowMs) {
+  const used = new Set();
+  for (const d of docs) {
+    const over = new Set(d.windows.filter(w => ms(w.end) <= nowMs).map(w => w.eventKey));
+    for (const e of d.files) if (!e.eventKeys.length || e.eventKeys.some(k => !over.has(k))) used.add(String(jobs.savedName(e)).toLowerCase());
+  }
+  if (!docs.length || !config.sessions.length) return [];
+  return config.sessions[0].tried.map(k => { const i = k.indexOf('|'); return { where: k.slice(0, i), name: k.slice(i + 1).split(/[\\/]/).pop() }; })
+    .filter(x => x.where !== 'own' && !used.has(x.name)).map(x => { const [p, n] = x.where.split('#'); return { where: PLAYERS[p] + (n ? ' preset ' + n : ''), name: x.name }; });
+}
+
 const xml = s => s.replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
 const unxml = s => s.replace(/&(#x[0-9a-f]+|#\d+|amp|lt|gt|quot|apos);/gi, (m, c) => {
   const named = { amp: '&', lt: '<', gt: '>', quot: '"', apos: '\'' }[c.toLowerCase()];
@@ -82,9 +108,9 @@ const unxml = s => s.replace(/&(#x[0-9a-f]+|#\d+|amp|lt|gt|quot|apos);/gi, (m, c
   return n > 0 && n <= 0x10ffff ? String.fromCodePoint(n) : m;
 });
 
-function addCommand(player, file) {
-  if (!isPlayer(player) || !line(file, 700) || !file) throw new Error('bad clip');
-  return `<shortcut name="${player}_add_to_playlist"><entry key="filename" value="${xml(file)}"/><entry key="current" value="true"/><entry key="select" value="false"/></shortcut>`;
+function addCommand(player, file, preset = null) {
+  if (!(preset === null || (Number.isSafeInteger(preset) && preset >= 1 && preset <= MAX_PRESET)) || !isPlayer(player) || !line(file, 700) || !file) throw new Error('bad clip');
+  return `<shortcut name="${player}_add_to_playlist"><entry key="filename" value="${xml(file)}"/><entry key="${preset === null ? 'current' : 'playlists'}" value="${preset === null ? 'true' : preset}"/><entry key="select" value="false"/></shortcut>`;
 }
 
 // ---- the TriCaster's answers ----
@@ -120,6 +146,9 @@ function countClip(text, file) {
   return values.filter(v => v.split(/[\\/]/).pop() === name).length;
 }
 
+// What Save and test keeps for him to send: the playlist report as it came, and which preset is open in each player.
+const openPresets = text => (text.match(/<shortcut_state\b[^>]*>/g) || []).filter(s => /\bname="(ddr|gfx)\d(_[a-z])?_select_preset"/i.test(s)).join('\n');
+
 // ---- his words ----
 
 const WORDS = Object.freeze({
@@ -137,19 +166,22 @@ const WORDS = Object.freeze({
   PASSWORD: 'The TriCaster didn’t accept that user name and password.',
   NO_PLAYER: 'This TriCaster doesn’t have one of the players picked in the Scheduler. Pick another there.',
   NOT_UNDERSTOOD: 'The TriCaster’s answer wasn’t one the courier understands, so nothing is added.',
-  UNCONFIRMED: 'The courier added a file but couldn’t see it there afterwards, so it stopped adding to that player. Add that file yourself if it isn’t there, then press Save and test to carry on.',
+  UNCONFIRMED: 'The courier added a file but couldn’t see it there afterwards, so it stopped adding to that player. Add that file yourself if it isn’t there, then press Save and test to carry on. With a preset of the courier’s own, the TriCaster may only report the preset that is open.',
   KEY_STORE_FAILED: 'Windows couldn’t keep or read the password on this machine. Try again in a moment.',
-  BAD_INPUT: 'Type the TriCaster’s user name and password.',
+  BAD_INPUT: 'Type the TriCaster’s user name and password, and a preset number from 1 to 99 or nothing.',
   NOT_TESTED: 'Press Save and test first.',
   INTERNAL_ERROR: 'That didn’t work, so nothing was added. Try again in a moment.',
 });
 const words = code => WORDS[code] || WORDS.INTERNAL_ERROR;
 
-function playlistScreen(machine, config, code) {
-  return { machine, on: config.on, tested: config.tested, user: config.user || 'admin', hasPassword: config.protected !== null,
+function playlistScreen(machine, config, code, more = {}) {
+  const old = config.on ? more.leftOver || [] : [];
+  return { presets: Object.keys(PLAYERS).map(p => ({ id: p, name: PLAYERS[p], preset: config.presets[p] })), report: more.report || null,
+    leftOver: old.length ? 'Added by the courier, and no game left this season uses it. Take it out if it is still there: ' + old.slice(-20).map(x => x.name + ' (' + x.where + ')').join(', ') + (old.length > 20 ? ', and ' + (old.length - 20) + ' more' : '') + '.' : null,
+    machine, on: config.on, tested: config.tested, user: config.user || 'admin', hasPassword: config.protected !== null,
     status: words(config.on ? code || 'READY' : 'OFF'),
     stopped: config.on && config.stopped.length ? config.stopped.map(p => PLAYERS[p]).join(', ') + ': ' + words('UNCONFIRMED') : null };
 }
 
-module.exports = { CONFIG_VERSION, PLAYERS, playerOf, BEFORE_GAME_MS, AHEAD_MS, emptyConfig, checkConfig, goodUser, goodPassword, isTried, triedElsewhere, markTried,
+module.exports = { CONFIG_VERSION, PLAYERS, noPresets, goodPresets, placeOf, leftOver, openPresets, playerOf, BEFORE_GAME_MS, AHEAD_MS, emptyConfig, checkConfig, goodUser, goodPassword, isTried, triedElsewhere, markTried,
   nearGame, wanted, addCommand, readVersion, readTally, isPlaying, countClip, words, WORDS, playlistScreen };

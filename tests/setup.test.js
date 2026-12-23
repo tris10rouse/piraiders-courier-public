@@ -190,7 +190,7 @@ test('practice run: what it would copy (files, size, space after) and skip, in h
   assert.equal(sc.short, false);
   assert.equal(sc.note, 'A practice run only looks: nothing was copied.');
   const tight = rule.practiceScreen({ settings: s, items, drives: [{ jobs: ['hype_videos'], freeBytes: 1024 ** 3 }, { jobs: ['game_night_stills'], freeBytes: null }], folders: {}, nowMs: NOW });
-  assert.equal(tight.jobs[0].words, 'Would copy 1 file, 2 GB. Not enough space: 1 GB more is needed.');
+  assert.equal(tight.jobs[0].words, 'Would copy 1 file, 2 GB. Not enough space for all of it: 1 GB more is needed. The nearest games come first.');
   assert.equal(tight.jobs[1].words, 'Would copy 1 file, 400 MB.');
   assert.equal(tight.short, true);
   assert.deepEqual(rule.practiceScreen({ settings: s, items: [], drives: [], folders: {}, nowMs: NOW }).lines, ['Nothing to copy right now.']);

@@ -124,6 +124,7 @@ function drawJobs(sc, said) {
   now.addEventListener('click', () => act('check', {}, now, false));
   st.append(now);
   main.append(st);
+  if (sc.season) main.append(el('p', 'status', sc.season));
   if (sc.quiet) {
     const p = el('div', 'status'), go = el('button', null, 'Copy now');
     go.addEventListener('click', () => act('quiet/off', {}, go, false));
@@ -185,11 +186,20 @@ function playlistBox(p) {
   box.append(el('h2', null, (p.on ? '● On · ' : '○ Off · ') + 'Add media to the TriCaster’s players'));
   box.append(el('p', null, p.status));
   if (p.stopped) box.append(el('p', 'problem', p.stopped));
+  if (p.leftOver) box.append(el('p', null, p.leftOver));
+  const own = el('div', 'pairrow'), nums = {};
+  own.append(el('span', null, 'The courier’s own preset:'));
+  for (const x of p.presets) {
+    const l = el('label', null, x.name + ' '), n = nums[x.id] = el('input');
+    n.type = 'number'; n.min = 1; n.max = 99; n.placeholder = 'open one'; n.value = x.preset === null ? '' : x.preset; n.style.width = '6.5em';
+    l.append(n); own.append(l);
+  }
+  box.append(own, el('p', 'hint', 'Pick an empty preset for a player and the courier fills only that one, for you to copy from. Leave it blank to add to whichever preset is open.'));
   const row = el('div', 'pairrow'), user = el('input'), pass = el('input');
   user.type = 'text'; user.value = p.user; user.maxLength = 64; user.autocomplete = 'off'; user.setAttribute('aria-label', 'TriCaster user name');
   pass.type = 'password'; pass.maxLength = 128; pass.autocomplete = 'new-password'; pass.placeholder = p.hasPassword ? 'Password (saved)' : 'Password'; pass.setAttribute('aria-label', 'TriCaster password');
   const save = el('button', null, 'Save and test');
-  save.addEventListener('click', () => act('playlist/save', { user: user.value, password: pass.value || !p.hasPassword ? pass.value : null }, save, false));
+  save.addEventListener('click', () => act('playlist/save', { user: user.value, password: pass.value || !p.hasPassword ? pass.value : null, presets: Object.fromEntries(p.presets.map(x => [x.id, nums[x.id].value === '' && !nums[x.id].validity.badInput ? null : Number(nums[x.id].value || 0)])) }, save, false));
   row.append(user, pass, save);
   if (p.tested) {
     const sw = el('button', p.on ? null : 'primary', p.on ? 'Switch off' : 'Switch on');
@@ -197,7 +207,8 @@ function playlistBox(p) {
     row.append(sw);
   }
   box.append(row);
-  box.append(el('p', 'hint', 'Each picture and video goes to the end of the playlist open in the player picked for it in the Scheduler (DDR 1, DDR 2, GFX 1 or GFX 2), once. The courier never plays, picks, moves or removes anything, so after a change of player, take the file out of the old one and it goes to the new one. It adds nothing from half an hour before a game on this machine’s list until it ends. The test only reads. The user name and password are the ones the TriCaster asks for when its web page is opened from another computer. “Change password” in its Administrator panel sets them.'));
+  if (p.report) box.append(el('p', 'hint', 'The TriCaster’s last playlist report: ' + p.report));
+  box.append(el('p', 'hint', 'Each picture and video goes to the end of a preset in the player picked for it in the Scheduler (DDR 1, DDR 2, GFX 1 or GFX 2), once. The courier never plays, picks, moves or removes anything, so after a change of player, take the file out of the old one and it goes to the new one. It adds nothing from half an hour before a game on this machine’s list until it ends. The test only reads. The user name and password are the ones the TriCaster asks for when its web page is opened from another computer. “Change password” in its Administrator panel sets them.'));
   return box;
 }
 
