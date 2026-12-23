@@ -23,7 +23,7 @@ const focus = new Map([
 const primary = new Map();
 for (const name of ['boardlist', 'buttons', 'copy', 'hold', 'jobs', 'pass', 'recent', 'restore', 'setup', 'tray'])
   primary.set('src/core/' + name + '.js', name);
-for (const name of ['boardlist', 'buttons', 'copy', 'pass', 'recent', 'reports', 'setup'])
+for (const name of ['boardlist', 'buttons', 'copy', 'pass', 'recent', 'reports', 'setup', 'store'])
   primary.set('src/machine/' + name + '.js', name);
 primary.set('src/core/update.js', 'updates');
 primary.set('src/machine/update.js', 'self_update');

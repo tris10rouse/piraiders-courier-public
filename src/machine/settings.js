@@ -3,6 +3,7 @@
 // check at start: every job's folder is looked at, and anything wrong is a job state, never a crash (row C-004).
 const fs = require('fs'), path = require('path'), crypto = require('crypto');
 const jobs = require('../core/jobs.js');
+const store = require('./store.js');
 
 const APP_DIR = 'PiRaiders Courier';
 const FILE = 'settings.json';
@@ -20,21 +21,14 @@ function loadSettings(dir) {
   const fallback = code => ({ settings: jobs.defaultSettings(null), problem: code });
   if (!dir) return fallback('SETTINGS_UNREADABLE');
   let text;
-  try { text = fs.readFileSync(path.join(dir, FILE), 'utf8'); } catch (e) {
+  try { text = store.readSync(path.join(dir, FILE)); } catch (e) {
     return e && e.code === 'ENOENT' ? fallback(null) : fallback('SETTINGS_UNREADABLE');
   }
   const r = jobs.parseSettings(text);
   return r.ok ? { settings: r.settings, problem: null } : fallback(r.code);
 }
 
-// Written whole: a temp file beside it, then renamed over it.
-function saveSettings(dir, settings) {
-  const text = jobs.serialiseSettings(settings);
-  fs.mkdirSync(dir, { recursive: true });
-  const tmp = path.join(dir, FILE + '.tmp');
-  fs.writeFileSync(tmp, text);
-  fs.renameSync(tmp, path.join(dir, FILE));
-}
+function saveSettings(dir, settings) { store.writeSync(path.join(dir, FILE), jobs.serialiseSettings(settings)); }
 
 // A settings file that doesn't read is never overwritten in place: the guided setup's machine choice (his press, row
 // C-019) first sets it aside as `settings.json.damaged-<ms>` (never deleted), then writes fresh settings.

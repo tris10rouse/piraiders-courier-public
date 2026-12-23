@@ -91,6 +91,7 @@ function createPass({ dir, log = () => {}, now = () => Date.now(), loadSetup, lo
   let trackers = {};         // boardKey -> checkEntries' tracker (a restart starts the 15 minutes again)
   let seen = {};             // L4: broken list bytes first seen, per board
   let readAt = {};           // boardKey -> when its list was last read from Drive (applied or the same bytes), C-039
+  const unsaved = new Set();  // boards whose applied list couldn't be saved here yet
   let readsWritten = null;   // what reads.json holds (this worker's last write)
   // The copy lock, each holder marked on disk while it runs (C-039, I1 across processes; the window's Restore uses it
   // too). A marker that can't be written is logged; the installer then also finds the lock's own process running.
@@ -282,6 +283,20 @@ function createPass({ dir, log = () => {}, now = () => Date.now(), loadSetup, lo
     }
   }
 
+  // Kept for a restart and for the installer. A full disk must not stop deliveries: the list is obeyed all the same, but
+  // it doesn't count as read (readAt) until it is saved, so no update or clear-out ever trusts an older one.
+  async function keepApplied(b, i) {
+    try {
+      await machine.saveApplied(dir, b, applied[b].bytes);
+      unsaved.delete(b);
+      readAt[b] = now();
+    } catch {
+      if (!unsaved.has(b)) log('LIST_SAVE_FAILED', i);
+      unsaved.add(b);
+      delete readAt[b];
+    }
+  }
+
   async function readLists(setup, nowMs) {
     const badLists = [];
     for (const b of Object.keys(applied)) if (!setup.boards.includes(b)) { delete applied[b]; delete trackers[b]; }
@@ -292,14 +307,13 @@ function createPass({ dir, log = () => {}, now = () => Date.now(), loadSetup, lo
       const prior = cur ? { bytes: cur.bytes, listSequence: cur.doc.listSequence, schoolYear: cur.doc.schoolYear } : null;
       const r = await read({ root: setup.root, boardKey: b, prior, valid: isValid });
       if (r.result === 'applied') {
-        await machine.saveApplied(dir, b, r.bytes);
         applied[b] = { boardKey: b, doc: r.doc, entries: r.entries, bytes: r.bytes };
         seen = core.listProblemClear(seen, b);
-        readAt[b] = now();
+        await keepApplied(b, i);
         log('LIST_APPLIED', i);
       } else if (r.result === 'ignored') {
         seen = core.listProblemClear(seen, b);
-        readAt[b] = now();
+        if (unsaved.has(b)) await keepApplied(b, i); else readAt[b] = now();
       } else {
         badLists.push(b);
         const x = core.listProblemLog(seen, b, r.sha256 || r.result, nowMs);

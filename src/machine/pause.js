@@ -3,6 +3,7 @@
 // own time), then deliveries carry on by themselves; a second press resumes at once. `pause.json` in the courier's
 // own folder keeps it across a restart. A file that doesn't read counts as not paused (logged by the caller).
 const fs = require('fs'), path = require('path');
+const store = require('./store.js');
 
 const FILE = 'pause.json';
 const PAUSE_VERSION = 1;
@@ -20,7 +21,7 @@ function nextResume(nowMs) {
 // { untilMs } while paused now, else { untilMs: null }; problem: 'PAUSE_UNREADABLE' when the file is there but bad.
 function loadPause(dir, nowMs) {
   let text;
-  try { text = fs.readFileSync(path.join(dir, FILE), 'utf8'); } catch { return { untilMs: null, problem: null }; }
+  try { text = store.readSync(path.join(dir, FILE)); } catch { return { untilMs: null, problem: null }; }
   let v = null;
   try { v = JSON.parse(text); } catch { v = null; }
   if (!v || v.pauseVersion !== PAUSE_VERSION || !Number.isSafeInteger(v.untilMs) || v.untilMs < 0) return { untilMs: null, problem: 'PAUSE_UNREADABLE' };
@@ -30,10 +31,7 @@ function loadPause(dir, nowMs) {
 }
 
 function savePause(dir, untilMs) {
-  fs.mkdirSync(dir, { recursive: true });
-  const tmp = path.join(dir, FILE + '.tmp');
-  fs.writeFileSync(tmp, JSON.stringify({ pauseVersion: PAUSE_VERSION, untilMs }) + '\n');
-  fs.renameSync(tmp, path.join(dir, FILE));
+  store.writeSync(path.join(dir, FILE), JSON.stringify({ pauseVersion: PAUSE_VERSION, untilMs }) + '\n');
 }
 
 function clearPause(dir) {

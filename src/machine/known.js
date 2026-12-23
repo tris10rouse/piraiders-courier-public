@@ -6,6 +6,7 @@
 // checked whole before it takes a file's place. It also names the next versions got ready beside their files
 // (src/machine/pass.js getReady), so one that leaves every list can be cleared: { job, folder, savedName }.
 const fs = require('fs'), fsp = fs.promises, path = require('path');
+const store = require('./store.js');
 const { hashCache: drive } = require('./boardlist.js');
 const { hashCache: here } = require('./copy.js');
 
@@ -22,7 +23,7 @@ async function loadKnown(courierDir) {
   try {
     const file = path.join(courierDir, FILE);
     if ((await fsp.stat(file)).size > MAX_BYTES) return [];
-    v = JSON.parse(await fsp.readFile(file, 'utf8'));
+    v = JSON.parse(await store.read(file));
   } catch { return []; }
   if (!v || v.knownVersion !== 1 || !Array.isArray(v.drive) || !Array.isArray(v.here)) return [];
   for (const [cache, list] of [[drive, v.drive], [here, v.here]]) {
@@ -32,9 +33,8 @@ async function loadKnown(courierDir) {
 }
 
 async function saveKnown(courierDir, staged = []) {
-  const file = path.join(courierDir, FILE), tmp = file + '.tmp';
-  await fsp.writeFile(tmp, JSON.stringify({ knownVersion: 1, drive: rows(drive), here: rows(here), staged }) + '\n');
-  await fsp.rename(tmp, file);
+  // Not flushed: written after every file, and a lost one only means reading again.
+  await store.write(path.join(courierDir, FILE), JSON.stringify({ knownVersion: 1, drive: rows(drive), here: rows(here), staged }) + '\n', { flush: false });
 }
 
 // Changes whenever something was learned (saved only then).

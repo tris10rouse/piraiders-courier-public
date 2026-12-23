@@ -1222,3 +1222,19 @@ test('pass (C-028): a list naming "<name>.courier-new" or ".courier-old" beside 
     cleanLogs(w.log);
   }
 });
+
+test('pass: a list that cannot be saved is obeyed all the same, but does not count as read until it is', async () => {
+  const w = world(), lists = path.join(w.dir, 'Lists');
+  w.list('BD0001', 1, [entry({ text: 'one' })]);
+  fs.writeFileSync(lists, 'in the way');                    // the folder can't be made
+  await w.pass.runOnce();
+  assert.equal(w.read('hype-opening.mp4'), 'one');
+  assert.deepEqual(w.pass.forUpdate().readAtMs, {});
+  await w.pass.runOnce();
+  assert.equal(w.log.codes().filter(c => c === 'LIST_SAVE_FAILED').length, 1);
+  fs.unlinkSync(lists);
+  await w.pass.runOnce();                                   // the same bytes: saved now
+  assert.deepEqual(w.pass.forUpdate().readAtMs, { BD0001: w.now });
+  assert.ok(fs.existsSync(path.join(lists, 'BD0001.json')));
+  cleanLogs(w.log);
+});
