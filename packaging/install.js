@@ -12,6 +12,7 @@ const shortcut = require('./shortcut.js');
 const instance = require('../src/app/instance.js');
 const { settingsDir: courierDir } = require('../src/machine/settings.js');
 const { copyTree, restoreProgram } = require('../src/machine/tree.js');
+const store = require('../src/machine/store.js');
 const updater = require('../src/machine/update.js');
 const updateRule = require('../src/core/update.js');
 const { logger } = require('../src/app/log.js');
@@ -63,10 +64,14 @@ async function waitRunning(dir, instance, waitMs = 15000) {
 // ops: the file steps, replaceable in tests to make one fail.
 // prepared (C-039): `program.new` is already there (the courier copied it while it ran), so nothing long happens
 // between the last check and the stop. keepOld (C-039): the version before stays as `program.old`.
+// Windows keeps a program folder locked for a moment after the last process in it ended (and while a virus scanner looks
+// through it), so its renames and deletes are tried again for up to about 15 seconds. Giving up at once here can leave
+// a courier that is stopped with nothing to start.
+const FOLDER_WAITS_MS = [50, 100, 250, 500, 1000, 2000, 3000, 4000, 4000];
 const OPS = Object.freeze({
   copy: (a, b) => copyTree(a, b),
-  rename: (a, b) => fs.renameSync(a, b),
-  rm: p => fs.rmSync(p, { recursive: true, force: true }),
+  rename: (a, b) => store.retrySync(() => fs.renameSync(a, b), FOLDER_WAITS_MS),
+  rm: p => fs.rmSync(p, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }),
   shortcut: (lnk, spec, platform) => shortcut.write(lnk, spec, platform),
 });
 async function install({ program, env = process.env, platform = process.platform, start = true, ops = OPS, keepOld = false, prepared = false }) {
@@ -252,7 +257,7 @@ async function update({ program, env = process.env, platform = process.platform,
   }
 }
 
-module.exports = { install, update, goBack, stopRunning, courierDir, copyTree, startupSpec, MARKER };
+module.exports = { OPS, install, update, goBack, stopRunning, courierDir, copyTree, startupSpec, MARKER };
 
 if (require.main === module) {
   const args = process.argv.slice(2);

@@ -519,3 +519,35 @@ test('L10 refuses conflicting known digests even when the first entry has none',
     }
   }
 });
+
+test('machine: a read Google Drive never answers is let go, not opened again while it hangs, and read once it ends', async () => {
+  const t = tree();
+  try {
+    const b = Buffer.from('hype'), at = n => 'Hype Videos/' + n + '.mp4';
+    for (const n of ['a', 'b', 'c', 'd', 'e']) t.put(at(n), b);
+    let opens = 0;
+    const waiting = [];
+    const open = (...a) => { opens++; return new Promise((resolve, reject) => waiting.push(() => fs.promises.open(...a).then(resolve, reject))); };
+    const hooks = { open, stallMs: 30 };
+    assert.equal((await machine.observeFile(t.root, at('a'), b.length, hooks)).kind, 'changed');
+    assert.equal((await machine.observeFile(t.root, at('a'), b.length, hooks)).kind, 'changed');
+    assert.equal(opens, 1, 'never a second open behind the one that hangs');
+    assert.equal((await machine.observeFile(t.root, at('b'), b.length)).kind, 'read', 'other files go on');
+    for (const n of ['c', 'd', 'e']) await machine.observeFile(t.root, at(n), b.length, hooks);
+    assert.equal(opens, 4);
+    assert.equal((await machine.observeFile(t.root, at('b'), b.length)).kind, 'changed', 'with four hanging, nothing more is asked of Drive');
+    for (const go of waiting) go();
+    await new Promise(r => setTimeout(r, 100));
+    assert.equal((await machine.observeFile(t.root, at('a'), b.length)).kind, 'read');
+  } finally { t.done(); }
+});
+
+test('machine: a slow file that keeps coming is not let go', async () => {
+  const t = tree();
+  try {
+    const b = Buffer.alloc(8, 'x');
+    t.put('Hype Videos/slow.mp4', b);
+    const o = await machine.observeFile(t.root, 'Hype Videos/slow.mp4', b.length, { chunk: 1, stallMs: 200, onChunk: () => new Promise(r => setTimeout(r, 50)) });
+    assert.equal(o.kind, 'read');
+  } finally { t.done(); }
+});

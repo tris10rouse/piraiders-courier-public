@@ -477,9 +477,10 @@ test('copy (C-017): a move across drives whose source cannot be deleted leaves n
 
 test('copy: no result carries a path or a file name (hard rule 3)', () => {
   assert.ok(results.length >= 20);
-  const allowed = new Set(['ok', 'code', 'job', 'replaced', 'previousId', 'previousProblem', 'neededBytes', 'freeBytes']);
+  const allowed = new Set(['ok', 'code', 'job', 'replaced', 'previousId', 'previousProblem', 'neededBytes', 'freeBytes', 'ready']);
   for (const r of results) {
     for (const [k, v] of Object.entries(r)) {
+      if (k === 'cause') { assert.deepEqual(Object.keys(v), ['why', 'at', 'line']); assert.match(v.why + (v.at || ''), /^[A-Z0-9_]+$/); assert.ok(Number.isSafeInteger(v.line)); continue; }
       assert.ok(allowed.has(k), k);
       if (typeof v === 'string') assert.match(v, /^[A-Za-z_]+$/, k);
     }

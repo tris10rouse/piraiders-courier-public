@@ -9,6 +9,7 @@
 const path = require('path');
 const settings = require('../machine/settings.js');
 const { logger } = require('./log.js');
+const { logFault } = require('../core/fault.js');
 const { machineUi } = require('./ui.js');
 const { createPlaylist } = require('../machine/playlist.js');
 const { createPass } = require('../machine/pass.js');
@@ -20,6 +21,9 @@ const { dpapiKeyStore } = require('../machine/keystore.js');
 const dir = settings.settingsDir(process.env);
 if (!dir) process.exit(2);
 const log = logger(dir);
+// Nothing should get here. When something does, the worker ends as it always has (the watcher starts a new one), but
+// the log says why.
+for (const event of ['uncaughtException', 'unhandledRejection']) process.on(event, e => { logFault(log, 'WORKER_CRASHED', e); process.exit(1); });
 
 const loaded = settings.loadSettings(dir);
 const states = settings.checkJobs(loaded.settings);

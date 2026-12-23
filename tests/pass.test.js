@@ -929,7 +929,7 @@ test('pass: one pass at a time; asked again while it runs, one more follows; a f
   assert.equal(a, b); assert.equal(b, c);
   await a;
   assert.equal(runs, 2, 'the pass and one more');
-  assert.deepEqual(log.codes(), ['PASS_FAILED']);
+  assert.deepEqual(log.codes(), ['PASS_FAILED', 'WHY_ERROR', 'AT_PASS'], 'and why: never the message, which could hold a name');
   assert.equal(typeof real, 'function');
 });
 
@@ -1237,4 +1237,74 @@ test('pass: a list that cannot be saved is obeyed all the same, but does not cou
   assert.deepEqual(w.pass.forUpdate().readAtMs, { BD0001: w.now });
   assert.ok(fs.existsSync(path.join(lists, 'BD0001.json')));
   cleanLogs(w.log);
+});
+
+test('pass: a clip a player keeps repeating is copied once, and goes in when the player lets go', async t => {
+  let open = false;
+  const hooks = { copy: { ...ROOM, fileInUse: () => open, beforeSwap: () => { open = true; } } };
+  const w = world({ hooks });
+  w.list('BD0001', 1, [entry({ text: 'one' })]);
+  fs.writeFileSync(path.join(w.hype, 'hype-opening.mp4'), 'old');
+  const copied = t.mock.method(fs.promises, 'copyFile');
+  await w.pass.runOnce();
+  await w.pass.runOnce();                                   // still open: nothing is copied again
+  assert.equal(w.read('hype-opening.mp4'), 'old');
+  assert.equal(w.read('hype-opening.mp4.courier-new'), 'one');
+  assert.equal(w.writer.kinds('deliveryFailed')[0][2], 'FILE_IN_USE');
+  open = false; hooks.copy.beforeSwap = () => {};
+  await w.restart().runOnce();
+  assert.equal(w.read('hype-opening.mp4'), 'one');
+  assert.deepEqual(fs.readdirSync(w.hype), ['hype-opening.mp4']);
+  assert.equal(copied.mock.callCount(), 1);
+});
+
+test('pass: a copy waiting beside an open file goes when the file leaves every list, his file stays', async () => {
+  let open = false;
+  const w = world({ hooks: { copy: { ...ROOM, fileInUse: () => open, beforeSwap: () => { open = true; } } } });
+  w.list('BD0001', 1, [entry({ text: 'one' })]);
+  fs.writeFileSync(path.join(w.hype, 'hype-opening.mp4'), 'old');
+  await w.pass.runOnce();
+  w.list('BD0001', 2, []);
+  await w.restart().runOnce();
+  assert.deepEqual(fs.readdirSync(w.hype), ['hype-opening.mp4']);
+  assert.equal(w.read('hype-opening.mp4'), 'old');
+});
+
+test('pass: a later game\'s copy already waiting beside an open file needs no more room to go in', async () => {
+  let open = false, free = 1e12;
+  const hooks = { freeBytes: () => free, copy: { ...ROOM, fileInUse: () => open, beforeSwap: () => { open = true; free = 1e9; } } };
+  const w = world({ hooks }), day = 24 * HOUR;
+  w.list('BD0001', 1, [entry({ text: 'one', eventKeys: ['EV0100'] })], [game('EV0100', NOW + 20 * day, NOW + 20 * day + HOUR)]);
+  fs.writeFileSync(path.join(w.hype, 'hype-opening.mp4'), 'old');
+  await w.pass.runOnce();
+  assert.equal(w.read('hype-opening.mp4.courier-new'), 'one');
+  open = false; hooks.copy.beforeSwap = () => {};
+  await w.pass.runOnce();
+  assert.equal(w.read('hype-opening.mp4'), 'one');
+  assert.equal(w.pass.seasonShort(), null);
+});
+
+test('pass: a copy that fails for an unknown reason logs why, once for every file it stopped', async () => {
+  const w = world({ hooks: { copy: { ...ROOM, flush: async () => { throw Object.assign(new Error('EIO: C:\\Hype Folder Marker'), { code: 'EIO' }); } } } });
+  w.list('BD0001', 1, [entry({ text: 'one' }), entry({ text: 'two', fileKey: 'EF0013', name: 'b.mp4', drivePath: 'Hype Videos/b.mp4' })].map((e, i) => (i ? { ...e, button: { ...e.button, buttonKey: 'BB0004' } } : e)));
+  await w.pass.runOnce();
+  assert.equal(w.log.codes().filter(c => c === 'DELIVERY_ERROR').length, 1);
+  assert.equal(w.log.codes().filter(c => c === 'WHY_EIO').length, 1);
+  assert.equal(w.writer.kinds('deliveryFailed').length, 2);
+  cleanLogs(w.log);
+});
+
+test('pass: one look at the lists at a time, however long Drive takes', async t => {
+  const w = world();
+  w.list('BD0001', 1, [entry({ text: 'one' })]);
+  let looks = 0, answer;
+  t.mock.method(fs.promises, 'stat', () => { looks++; return new Promise(r => { answer = r; }); });
+  const first = w.pass.listsChanged();
+  assert.equal(await w.pass.listsChanged(), false);
+  assert.equal(looks, 1);
+  answer({ size: 1, mtimeMs: 1 });
+  await first;
+  const next = w.pass.listsChanged();
+  answer({ size: 2, mtimeMs: 2 });
+  assert.equal(await next, true);
 });

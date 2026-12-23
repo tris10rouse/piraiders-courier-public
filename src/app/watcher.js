@@ -27,7 +27,8 @@ let shows = 0;
 const sup = supervisor({
   log,
   // The first worker of this watcher gets --first: it may open the guided setup (row C-019); restarts never do.
-  fork: () => cp.fork(WORKER, sup && sup.status().restarts === 0 ? ['--first'] : [], { windowsHide: true, stdio: ['ignore', 'ignore', 'ignore', 'ipc'] }),
+  // More file threads than Node's 4: a read Google Drive never answers keeps one (src/machine/boardlist.js observeFile).
+  fork: () => cp.fork(WORKER, sup && sup.status().restarts === 0 ? ['--first'] : [], { windowsHide: true, env: { ...process.env, UV_THREADPOOL_SIZE: '16' }, stdio: ['ignore', 'ignore', 'ignore', 'ipc'] }),
 });
 
 function stop(server) {
