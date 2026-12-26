@@ -1,0 +1,65 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.piraiders.invalid/exchange/school-names.schema.json",
+  "x-contract": "piraiders-board-schools/1",
+  "title": "To Boards/<boardKey>/schools.json (contract 1.5; a change is piraiders-board-schools/2): the schools' names for an NDI Playback Engine. school-names.md.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "contractVersion",
+    "boardKey",
+    "schoolYear",
+    "schools"
+  ],
+  "properties": {
+    "contractVersion": {
+      "const": "piraiders-board-schools/1"
+    },
+    "boardKey": {
+      "$ref": "board-list.schema.json#/$defs/boardKey"
+    },
+    "schoolYear": {
+      "type": "string",
+      "pattern": "^[0-9]{4}-[0-9]{4}$"
+    },
+    "schools": {
+      "description": "Team code (a school's Shorthand, as a logo's teamCode) → its name and mascot from Library › Schools. mascot is null when not set.",
+      "type": "object",
+      "maxProperties": 200,
+      "propertyNames": {
+        "pattern": "^(?!(?:CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])$)[A-Z0-9]{1,12}$"
+      },
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "mascot"
+        ],
+        "properties": {
+          "name": {
+            "$ref": "#/$defs/words"
+          },
+          "mascot": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/$defs/words"
+              }
+            ]
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "words": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 100,
+      "pattern": "^(?!\\s)(?!.*\\s$)[^\\u0000-\\u001f\\u007f-\\u009f]+$"
+    }
+  }
+}

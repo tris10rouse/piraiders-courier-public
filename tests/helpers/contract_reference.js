@@ -134,7 +134,7 @@ function makeValidator(schemas) { // schemas: { 'board-list.schema.json': {...},
 const CONTRACT = path.join(__dirname, '..', '..', 'docs', 'contract');
 function loadSchemas() {
   const out = {};
-  for (const f of ['board-list.schema.json', 'report-2.schema.json', 'colours.schema.json', 'report-3.schema.json']) out[f] = JSON.parse(fs.readFileSync(path.join(CONTRACT, f), 'utf8'));
+  for (const f of ['board-list.schema.json', 'report-2.schema.json', 'colours.schema.json', 'report-3.schema.json', 'school-names.schema.json']) out[f] = JSON.parse(fs.readFileSync(path.join(CONTRACT, f), 'utf8'));
   return out;
 }
 
