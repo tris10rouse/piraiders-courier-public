@@ -293,7 +293,8 @@ function drawCleanup(sc, said) {
   main.replaceChildren();
   if (said) main.append(el('p', 'said ' + (said.ok ? 'ok' : 'bad'), said.words));
   if (sc.why) { main.append(el('p', 'status', sc.why)); return; }
-  if (!sc.files.length) { main.append(el('p', 'status', 'Nothing to clear out. Every file the courier delivered here is still on the Scheduler’s list.')); return; }
+  if (sc.stay) main.append(el('p', 'note', sc.stay));
+  if (!sc.files.length) { main.append(el('p', 'status', sc.stay ? 'Nothing to clear out.' : 'Nothing to clear out. Every file the courier delivered here is still on the Scheduler’s list.')); return; }
   main.append(el('p', 'note', 'The courier put these files here, and no game still to come uses them. They stay until you delete them. Tick the ones to delete. If the Scheduler lists one again, the courier copies it again from Google Drive.'));
   const boxes = [], bar = el('div', 'status'), go = el('button', null, ''), all = el('button', null, 'Tick all'), old = sc.files.filter(f => f.last).length;
   const picked = () => sc.files.filter((f, i) => boxes[i].checked);

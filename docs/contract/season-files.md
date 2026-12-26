@@ -1,6 +1,6 @@
-# Files stay for the season (contract 1.5)
+# Files stay for the season (contract 1.6)
 
-**Status: 1.5 (Dec 26, 2026).** Changes what a courier does with the files it has put on a machine. The list's format, its
+**Status: 1.6 (Dec 26, 2026).** Changes what a courier does with the files it has put on a machine. The list's format, its
 schema, its limits and every reading rule stay as they are, so any courier reads any list. Where `board-list.md` says that
 the courier clears its Previous folders at the rollover or after the next event (decision H), this says what holds now.
 
@@ -13,7 +13,6 @@ the courier clears its Previous folders at the rollover or after the next event 
   that are unchanged, that no list names and no button points at, and nothing at all while a game is on or a list is
   missing or over a day old.
 - **K4. A full drive** deletes nothing. The courier says that there is no room, and clearing out stays the person's choice.
-- **K5. A file to keep.** A file that a list names is never offered. To keep one on the machine past its last game or past
-  the rollover, the Scheduler goes on listing it, with no `eventKeys` once no listed game uses it.
+- **K5. A file to keep.** A file that a list names is never offered, and neither is one marked to stay (`stay.md`).
 - **K6. Older couriers** clear Previous as `board-list.md` says until they are updated. `clearsPrevious` in the fixtures
   is still the answer to "is this list the rollover?".

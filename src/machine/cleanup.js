@@ -9,9 +9,11 @@
 //     that file (its md5): a file he added or changed is never offered;
 //   - every playback system this machine serves has a list, read from Drive within FRESH_MS, and none of them names it;
 //   - no button on this machine points at it, his own button edits included, and no restore record names it;
+//   - he has not marked it in the Scheduler to stay (stay.js), and those marks are known;
 //   - no game is on at any of those playback systems;
 //   - when it is deleted: nothing has it open.
-// A kept version is in the courier's own Previous folder, so only the lists, the game and the open file count for it.
+// A kept version is in the courier's own Previous folder, so only the lists, the marks, the game and the open file
+// count for it.
 // Results carry codes and counts for the log; names go only to his window (hard rule 3).
 const fsp = require('fs').promises, crypto = require('crypto');
 const jobs = require('../core/jobs.js');
@@ -29,9 +31,10 @@ const NO_SEASON = { schoolYear: null, sinceMs: 0, told: false };
 const idOf = f => crypto.createHash('sha256').update([f.job, f.folder, low(f.savedName), f.md5, f.size, f.mtimeMs].join('\n')).digest('hex').slice(0, 24);
 
 // Why nothing can be offered now, or null. served: the board keys; docs: their applied lists; readAtMs: boardKey -> when read.
-function blocked({ settingsProblem, served, docs, readAtMs, nowMs }) {
+function blocked({ settingsProblem, served, docs, readAtMs, stay, nowMs }) {
   if (settingsProblem) return 'SETTINGS';
   if (!served.length || served.some(b => !docs.some(d => d.boardKey === b) || !(nowMs - readAtMs[b] < FRESH_MS))) return 'LISTS_OLD';
+  if (!stay) return 'MARKS';
   if (restoreRule.gameOn(docs, null, nowMs)) return 'GAME_ON';
   return null;
 }
@@ -43,7 +46,7 @@ function namesInUse(docs, buttons) {
   return out;
 }
 
-// state() -> { settings, settingsProblem, states, served, docs, readAtMs, nowMs }, read afresh each time it is asked.
+// state() -> { settings, settingsProblem, states, served, docs, readAtMs, stay (marked md5s, or null: not known), nowMs }, read afresh each time it is asked.
 // buttons() -> Promise<{ problem, boards }> (the pass's buttonsLive).
 function cleanup({ dir, state, buttons, hooks = {} }) {
   const inUse = hooks.fileInUse || copy.fileInUse;
@@ -74,20 +77,22 @@ function cleanup({ dir, state, buttons, hooks = {} }) {
     return { code: null, s, boards: b.boards, restored: restored.file };
   }
 
-  // { code, files: [{ id, job, savedName, size, mtimeMs, replacedAtMs, last }], more, lastSeason }: last season's first, then the
+  // stay: how many he marked to stay, which are not in files.
+  // { code, files: [{ id, job, savedName, size, mtimeMs, replacedAtMs, last }], more, stay, lastSeason }: last season's first, then the
   // biggest. replacedAtMs: when a newer file took its place, or null; lastSeason: { files, bytes } of every one with last.
   async function list() {
     const f = await facts();
-    if (f.code) return { code: f.code, files: [], more: 0, lastSeason: null };
+    if (f.code) return { code: f.code, files: [], more: 0, stay: 0, lastSeason: null };
     const used = namesInUse(f.s.docs, f.boards), files = [];
+    let stay = 0;
     for (const rec of (await ondisk.loadOnDisk(dir)).records) {
       const o = await offer(rec, f.s, used, f.restored);
-      if (o) files.push(o);
+      if (o && f.s.stay.has(rec.md5)) stay++; else if (o) files.push(o);
     }
-    for (const rec of await copy.keptVersions(dir)) files.push(keptOffer(rec, f.s));
+    for (const rec of await copy.keptVersions(dir)) { if (f.s.stay.has(rec.md5)) stay++; else files.push(keptOffer(rec, f.s)); }
     files.sort((a, b) => b.last - a.last || b.size - a.size || (a.savedName < b.savedName ? -1 : 1));
     const old = files.filter(o => o.last), shown = files.slice(0, MAX_FILES).map(({ id, job, savedName, size, mtimeMs, replacedAtMs, last }) => ({ id, job, savedName, size, mtimeMs, replacedAtMs, last }));
-    return { code: null, files: shown, more: files.length - shown.length, lastSeason: { files: old.length, bytes: old.reduce((n, o) => n + o.size, 0) } };
+    return { code: null, files: shown, more: files.length - shown.length, stay, lastSeason: { files: old.length, bytes: old.reduce((n, o) => n + o.size, 0) } };
   }
 
   // Deletes exactly the ids he approved, each only while it is still offered. Called inside the copy lock.
@@ -101,7 +106,7 @@ function cleanup({ dir, state, buttons, hooks = {} }) {
       want.delete(o.id);
       // The lists may have changed, or a game started, since he pressed.
       const s = state();
-      if (blocked(s) || namesInUse(s.docs, f.boards).has(low(o.savedName))) { out.kept++; continue; }
+      if (blocked(s) || s.stay.has(rec.md5) || namesInUse(s.docs, f.boards).has(low(o.savedName))) { out.kept++; continue; }
       if (inUse(o.file)) { out.open++; continue; }
       try { await fsp.unlink(o.file); } catch { out.open++; continue; }
       out.removed++; out.bytes += o.size;
@@ -110,7 +115,8 @@ function cleanup({ dir, state, buttons, hooks = {} }) {
     for (const rec of await copy.keptVersions(dir)) {
       const o = keptOffer(rec, f.s);
       if (!want.delete(o.id)) continue;
-      if (blocked(state())) { out.kept++; continue; }
+      const s = state();
+      if (blocked(s) || s.stay.has(rec.md5)) { out.kept++; continue; }
       if (inUse(o.file) || !(await copy.dropKept(dir, rec))) { out.open++; continue; }
       out.removed++; out.bytes += o.size;
     }
