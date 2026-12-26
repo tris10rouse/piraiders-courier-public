@@ -34,7 +34,7 @@ const idOf = f => crypto.createHash('sha256').update([f.job, f.folder, low(f.sav
 function blocked({ settingsProblem, served, docs, readAtMs, stay, nowMs }) {
   if (settingsProblem) return 'SETTINGS';
   if (!served.length || served.some(b => !docs.some(d => d.boardKey === b) || !(nowMs - readAtMs[b] < FRESH_MS))) return 'LISTS_OLD';
-  if (!stay) return 'NOT_KNOWN';
+  if (!stay) return 'MARKS';
   if (restoreRule.gameOn(docs, null, nowMs)) return 'GAME_ON';
   return null;
 }

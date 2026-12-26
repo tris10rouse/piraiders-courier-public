@@ -829,7 +829,7 @@ test('stay: a file he marked in the Scheduler is never offered, a kept version t
   assert.deepEqual(await look(), [null, ['1.mp4', '2.mp4', '3.mp4', '1.mp4'], 0], 'an older Scheduler writes no marks');
   const before = (await w.pass.oldFiles()).files;
   fs.writeFileSync(at, '{');
-  assert.deepEqual(await look(), ['NOT_KNOWN', [], 0], 'marks that were never read: nothing is offered');
+  assert.deepEqual(await look(), ['MARKS', [], 0], 'marks that were never read: nothing is offered');
   mark(2, ['v1', 'video 2']);
   assert.deepEqual(await look(), [null, ['1.mp4', '3.mp4'], 2]);
   assert.deepEqual(w.pass.lastSeason(), { files: 2, bytes: 16 });
@@ -842,6 +842,28 @@ test('stay: a file he marked in the Scheduler is never offered, a kept version t
   mark(4, []);
   assert.deepEqual(await look(), [null, ['2.mp4', '1.mp4'], 0], 'the marks taken off');
   cleanLogs(w.log);
+});
+
+test('stay: marks count only once settled: a locked file, Drive away, a damaged copy or a look still running never reads as none', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pr-stay-')), root = path.join(dir, 'drive'), B = 'BD0001', { createStays } = require('../src/machine/stay.js');
+  const at = path.join(root, 'PiRaiders Broadcast Exchange', 'To Boards', B), kept = path.join(dir, 'Stay', B + '.json');
+  const put = (n, texts) => fs.writeFileSync(path.join(at, 'stay.json'), JSON.stringify({ contractVersion: 'piraiders-stay/1', boardKey: B, staySequence: n, files: texts.map(t => ({ md5: md5(Buffer.from(t)) })) }));
+  fs.mkdirSync(at, { recursive: true }); fs.writeFileSync(path.join(at, 'list.json'), '{}');
+  const { safeReadFile } = require('../vendor/engine/exchange-safe-read.cjs');
+  let read = safeReadFile; const make = () => createStays({ dir, read: o => read(o) }), n = s => { const m = s.marks([B]); return m && m.size; }, look = s => s.look({ root, boards: [B] });
+  const locked = async () => { throw Error('INPUT_UNAVAILABLE'); };
+  try {
+    let s = make(); assert.equal(n(s), null, 'before the first look'); await look(s); assert.equal(n(s), 0, 'no file there');
+    put(1, ['a']); read = locked; await look(s); assert.equal(n(s), null, 'a file there that is locked');
+    fs.renameSync(root, root + '-gone'); await look(s); assert.equal(n(s), null, 'Drive away settles nothing'); fs.renameSync(root + '-gone', root);
+    let go; read = async o => { await new Promise(r => { go = r; }); return safeReadFile(o); };
+    s = make(); const p = look(s); while (!go) await new Promise(r => setImmediate(r)); assert.equal(n(s), null, 'the look is still running'); go(); await p; assert.equal(n(s), 1);
+    read = safeReadFile; put(2, ['a', 'b']); fs.rmSync(path.join(dir, 'Stay'), { recursive: true }); fs.writeFileSync(path.join(dir, 'Stay'), '');
+    await look(s); assert.equal(n(s), 2, 'a copy that can’t be saved: the new mark counts');
+    fs.unlinkSync(path.join(dir, 'Stay')); await look(s); assert.ok(fs.existsSync(kept), 'saved at the next pass');
+    fs.writeFileSync(kept, '{'); fs.unlinkSync(path.join(at, 'stay.json')); s = make(); await look(s); assert.equal(n(s), null, 'a damaged copy, and none on Drive');
+    put(3, ['a']); await look(s); assert.equal(n(s), 1);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
 test('season: a machine that updates over a rollover knows last season from the year its Previous index kept', async () => {

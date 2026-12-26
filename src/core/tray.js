@@ -186,6 +186,7 @@ const CLEAN_WHY = Object.freeze({
   LISTS_OLD: 'The courier needs an up-to-date list for every playback system here before it can say what is old. Check that Google Drive is running, then press Check now.',
   GAME_ON: 'A game is on. Come back when it has ended.',
   NOT_KNOWN: 'The courier can’t tell which files are still wanted right now. Open Jobs and folders for the reason.',
+  MARKS: 'The courier can’t read which files you marked in the Scheduler to stay, so nothing is offered. Check that Google Drive is running, then press Check now.',
   INTERNAL_ERROR: 'Something went wrong. Press Check now, then try again.',
 });
 const sizeWords = n => (n >= 1e9 ? (n / 1e9).toFixed(1) + ' GB' : n >= 1e6 ? Math.round(n / 1e6) + ' MB' : Math.max(1, Math.round(n / 1e3)) + ' KB');
