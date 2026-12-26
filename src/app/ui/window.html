@@ -398,13 +398,14 @@ function drawSetup(sc, said) {
   main.append(s1);
 
   const s2 = step(2, 'Pair it', sc.steps[2], !sc.steps[1]);
-  if (sc.paired) s2.append(el('p', 'said ok', 'Paired with key ' + sc.paired.keyId + '.'));
-  s2.append(el('p', 'hint', 'In the Scheduler: Settings › General › Playback Systems › this machine’s row › Pair… shows a key number and a code once. Type them here; the code is kept safe on this machine and never shown again.'));
+  if (sc.paired) s2.append(el('p', 'said ok', 'Paired.'));
+  s2.append(el('p', 'hint', 'In the Scheduler: Settings › General › Playback Systems › this machine’s row › Pair… shows a code once. Enter it here; it is kept safe on this machine and never shown again.'));
   const row = el('div', 'pairrow');
   const kid = el('input', 'keyid'); kid.type = 'text'; kid.placeholder = 'k1'; kid.autocomplete = 'off'; kid.spellcheck = false; kid.setAttribute('aria-label', 'Key number');
   const code = el('input', 'code'); code.type = 'text'; code.placeholder = 'The code, in groups of four'; code.autocomplete = 'off'; code.spellcheck = false; code.setAttribute('aria-label', 'Code');
   const pb = el('button', null, sc.paired ? 'Pair again' : 'Pair');
   pb.disabled = !sc.steps[1];
+  kid.hidden = !typed.askKey;
   kid.disabled = code.disabled = !sc.steps[1];
   // What he typed stays in the boxes until pairing works (only in this page; never saved).
   kid.value = typed.keyId; code.value = typed.code;
@@ -425,11 +426,14 @@ function drawSetup(sc, said) {
     s2.append(pick);
   }
   pb.addEventListener('click', async () => {
-    const body = { keyId: kid.value, code: code.value, leaf: chosen };
+    // The key number travels in the code; only a 52-character code from an older Scheduler has none.
+    if (code.value.replace(/[\s-]/g, '').length !== 52) typed.askKey = false;
+    const body = { keyId: typed.askKey ? kid.value : '', code: code.value, leaf: chosen };
     const r = await setupAct('setup/pair', body, pb);
-    if (r && r.ok) { typed.keyId = ''; typed.code = ''; const c = document.querySelector('input.code'); if (c) c.value = ''; }
+    if (r && r.code === 'REPORT_PAIRING_KEY_NEEDED') { typed.askKey = true; const k = document.querySelector('input.keyid'); if (k) { k.hidden = false; k.focus(); } }
+    if (r && r.ok) { typed.keyId = ''; typed.code = ''; typed.askKey = false; const c = document.querySelector('input.code'); if (c) c.value = ''; const k = document.querySelector('input.keyid'); if (k) { k.value = ''; k.hidden = true; } }
   });
-  row.append(kid, code, pb);
+  row.append(code, kid, pb);
   s2.append(row);
   if (!sc.paired) s2.append(el('p', 'hint', 'Not paired yet? Deliveries still work; the Scheduler hears from this machine once it is paired.'));
   main.append(s2);
@@ -642,7 +646,7 @@ async function buttonAct(boardKey, body, control) {
   } catch (e) { failed(); } finally { busy = false; control.disabled = false; }
 }
 
-const typed = { keyId: '', code: '' };
+const typed = { keyId: '', code: '', askKey: false };
 async function setupAct(path, body, control) {
   if (busy) return null;
   let r = null;

@@ -88,7 +88,7 @@ function setupGuide({ dir, log = () => {}, store, now = () => Date.now(), platfo
       } catch { r = { ok: false, code: 'INTERNAL_ERROR' }; }
       log(r.ok ? 'PAIRED' : 'PAIR_REFUSED');
       if (r.ok) { try { onPaired(); } catch { /* the next pass reads the new key */ } }
-      return answer(r.ok, r.code, r.ok ? 'Paired with key ' + r.keyId + '. ' + rule.pairWords('PAIRED') : rule.pairWords(r.code));
+      return answer(r.ok, r.code, r.ok ? 'Paired. ' + rule.pairWords('PAIRED') : rule.pairWords(r.code));
     } finally { pairing = false; }
   }
 

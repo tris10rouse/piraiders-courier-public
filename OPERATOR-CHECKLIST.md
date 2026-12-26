@@ -71,9 +71,9 @@ If the window is closed: right-click the tray dot › **Jobs and folders…** �
 
 **Step 2: pair it.**
 1. In the Scheduler, go to **Settings › General › Playback Systems ›** the **Arena laptop** row **› Pair…**. It shows
-   a key number and a code, once.
-2. On the laptop, type the **Key number** and **The code, in groups of four**, then press **Pair**.
-3. It should say **Paired with key** and the number. If it asks you to choose between machines, pick the one whose
+   a code, once.
+2. On the laptop, enter it in **The code, in groups of four**, then press **Pair**.
+3. It should say **Paired**. If it asks you to choose between machines, pick the one whose
    time matches the time shown in the Scheduler's Pair… window.
 4. Pair one machine at a time. Not paired yet? Deliveries still work; the Scheduler hears from the laptop once it is.
 

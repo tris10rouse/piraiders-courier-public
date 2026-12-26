@@ -197,6 +197,7 @@ function windowServer({ platform = process.platform, store, guide = null, pickFo
       if (!Array.isArray(body.boards) || body.boards.length > 50) return send(res, 400, { ok: false, code: 'BAD_REQUEST' });
       r = await guide.setBoards(body.boards);
     } else if (step === 'pair') {
+      if (body.keyId === undefined) body.keyId = '';  // only a code from an older Scheduler comes with one
       if (typeof body.keyId !== 'string' || typeof body.code !== 'string' || body.keyId.length > 16 || body.code.length > 256) return send(res, 400, { ok: false, code: 'BAD_REQUEST' });
       if (!(body.leaf === undefined || body.leaf === null || (typeof body.leaf === 'string' && body.leaf.length <= 36))) return send(res, 400, { ok: false, code: 'BAD_REQUEST' });
       r = await guide.pair(body.keyId, body.code, body.leaf || null);

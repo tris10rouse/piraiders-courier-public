@@ -10,6 +10,7 @@ const store = require('../src/machine/settings.js');
 const setupStore = require('../src/machine/setup.js');
 const guided = require('../src/machine/guided.js');
 const { decodePairingCode } = require('../vendor/engine/exchange-report.cjs');
+const { readPairingCode } = require('../src/core/pairing-code.js');
 const { startUi } = require('../src/app/ui.js');
 const logfmt = require('../src/app/log.js');
 
@@ -21,6 +22,11 @@ const md5 = b => crypto.createHash('md5').update(b).digest('hex');
 const sha = b => crypto.createHash('sha256').update(b).digest('hex');
 
 // RFC 4648 base32 of 32 bytes: 52 characters, shown in groups of four as the Scheduler shows it.
+// The Scheduler's one code: the 52 characters, then the group with the key's number and its check.
+function oneCode(code, n) {
+  const body = code.replace(/ /g, ''), bits = n * 64 + (crypto.createHash('sha256').update('piraiders-pairing/1:' + body + ':k' + n).digest()[0] >> 2);
+  return code + ' ' + [15, 10, 5, 0].map(i => 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'[(bits >> i) & 31]).join('');
+}
 function codeOf(bytes) {
   const A = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
   let bits = '';
@@ -243,13 +249,17 @@ test('guided setup: first start opens on it; machine, PiRaiders folder, boards, 
 
     // Step 2: pair. Bad key number, bad code: refused, nothing kept.
     r = await win.post('setup/pair', { keyId: 'one', code });
-    assert.deepEqual([r.ok, r.code, r.words], [false, 'BAD_KEY_NUMBER', 'Type the key number the Scheduler shows, like k1.']);
+    assert.deepEqual([r.ok, r.code, r.words], [false, 'BAD_KEY_NUMBER', 'Type the key number the Scheduler shows with the code, like k1.']);
+    r = await win.post('setup/pair', { code });
+    assert.deepEqual([r.ok, r.code, r.words], [false, 'REPORT_PAIRING_KEY_NEEDED', 'This code is from an older Scheduler. Type the key number shown with it too, like k1.']);
+    r = await win.post('setup/pair', { code: oneCode(code, 7).replace(/.$/, c => c === 'A' ? 'B' : 'A') });
+    assert.deepEqual([r.ok, r.code], [false, 'REPORT_PAIRING_CODE_INVALID'], 'the check in the last group');
     r = await win.post('setup/pair', { keyId: 'k1', code: code.slice(0, 20) });
     assert.deepEqual([r.ok, r.code], [false, 'REPORT_PAIRING_CODE_INVALID']);
     assert.equal(win.keyStore.kept.length, 0);
-    r = await win.post('setup/pair', { keyId: ' K1 ', code: code.toLowerCase() });
+    r = await win.post('setup/pair', { keyId: '', code: oneCode(code, 1).toLowerCase() });
     assert.deepEqual([r.ok, r.code], [true, 'PAIRED']);
-    assert.equal(r.words, 'Paired with key k1. The code is kept safe on this machine and isn’t shown again.');
+    assert.equal(r.words, 'Paired. The code is kept safe on this machine and isn’t shown again.');
     assert.deepEqual(win.keyStore.kept.map(k => k.keyId), ['k1']);
     assert.ok(win.keyStore.kept[0].secret.equals(decodePairingCode(code)), 'the key store got the 32 bytes');
     assert.equal(guided.loadDraft(w.dir).installationId, LEAF, 'the empty folder in From Engine is this machine\'s');
@@ -294,7 +304,7 @@ test('guided setup: first start opens on it; machine, PiRaiders folder, boards, 
     for (const t of all) { assert.ok(!t.includes(bare) && !t.toLowerCase().includes(bare.toLowerCase()) && !t.includes(code), 'the code is in no file'); }
     for (const l of win.log.lines) { assert.match(l, logfmt.LINE); assert.ok(!/Marker|PiRaiders|East|ROW|hype|BD0/i.test(l), l); }
     assert.deepEqual(win.log.codes().filter(c => /^(SETUP|PAIR|PRACTICE)/.test(c)),
-      ['SETUP_MACHINE', 'SETUP_ROOT_REFUSED', 'SETUP_ROOT_SET', 'SETUP_BOARDS', 'PAIR_REFUSED', 'PAIR_REFUSED', 'PAIRED', 'PRACTICE', 'SETUP_DONE']);
+      ['SETUP_MACHINE', 'SETUP_ROOT_REFUSED', 'SETUP_ROOT_SET', 'SETUP_BOARDS', 'PAIR_REFUSED', 'PAIR_REFUSED', 'PAIR_REFUSED', 'PAIR_REFUSED', 'PAIRED', 'PRACTICE', 'SETUP_DONE']);
   } finally { await win.close(); }
 });
 
@@ -321,6 +331,15 @@ test('guided setup: pairing finds no folder, or several, and keeps nothing; pair
   } finally { await win.close(); }
 });
 
+test('one pairing code: the Scheduler\'s example gives its key and number; a typing mistake is refused', () => {
+  const k2 = 'R45J YHJO JNPW A4MC SOSL LRWX 5D4Q UGZM HVHF 6YDR QKJ2 JNOG 27UA AAFH', body = k2.replace(/ /g, '').slice(0, 52);
+  assert.deepEqual({ ...readPairingCode(k2) }, { ok: true, keyId: 'k2', code: body });
+  assert.deepEqual({ ...readPairingCode(k2.toLowerCase().replace(/ /g, '-'), 'k9') }, { ok: true, keyId: 'k2', code: body }, 'the code\'s own number counts');
+  assert.deepEqual({ ...readPairingCode(body, 'k3') }, { ok: true, keyId: 'k3', code: body }, 'an older Scheduler\'s code with its key number');
+  assert.equal(readPairingCode(body).code, 'REPORT_PAIRING_KEY_NEEDED');
+  for (const bad of ['', body.slice(1), k2 + 'A', k2.replace('R45J', 'R45K'), k2.replace('AAFH', 'AAFI'), k2.replace('AAFH', 'AAF1'), body + 'AAAA', null]) assert.equal(readPairingCode(bad).code, 'REPORT_PAIRING_CODE_INVALID', String(bad));
+});
+
 test('guided setup: the key number goes in the key store\'s file; the key itself only as DPAPI protected it', async () => {
   const w = machineWorld();
   w.list('BD0001', 'East gym', [entry({ text: 'hype' })]);
@@ -332,7 +351,7 @@ test('guided setup: the key number goes in the key store\'s file; the key itself
   const code = codeOf(crypto.randomBytes(32));
   const win = await openWindow(w, { keyStore: dpapiKeyStore({ dir: path.join(w.dir, 'Reports'), run }) });
   try {
-    const r = await win.post('setup/pair', { keyId: 'k4', code });
+    const r = await win.post('setup/pair', { keyId: ' K4 ', code });
     assert.equal(r.ok, true, r.code);
     assert.deepEqual(guided.pairedKey(w.dir), { keyId: 'k4' });
     assert.deepEqual(r.screen.paired, { keyId: 'k4' });
@@ -596,7 +615,7 @@ function pairButtonNames(checklistText, html) {
   // On the laptop (the Scheduler's own Pair… is reached with "go to", never "press", in this step).
   const pressed = [...step[1].matchAll(/\bpress\s+\*\*([^*]+)\*\*/gi)].map(m => m[1]);
   // Anything in bold starting "Pair" is this button, the Scheduler's Pair… or the words the window answers with.
-  const said = /'(Paired with key) '/.exec(html);
+  const said = /'said ok', '(Paired)\.'/.exec(html);
   assert.ok(said, 'the window\'s answer once paired');
   const real = [first, again, 'Pair…', said[1]];
   const others = [...checklistText.matchAll(/\*\*(Pair[^*]*)\*\*/g)].map(m => m[1]).filter(n => !real.includes(n));
@@ -641,9 +660,9 @@ test('guided setup: no pairing refusal names a button the window isn\'t showing'
   assert.deepEqual(found, []);
   assert.equal(rule.pairWords('SEVERAL_LEAVES'), 'More than one machine is waiting to be paired. Choose the one made when you pressed Pair… for this machine (the Scheduler’s Pair… window shows the same time), then try again.');
   assert.equal(rule.pairWords('CLAIM_FAILED'), 'The courier couldn’t write to this machine’s folder in Google Drive, so it isn’t paired. Check that Google Drive is running, then try again.');
-  // The check itself: either name of the button is caught; the Scheduler's Pair… and "paired", "Paired with" are not.
+  // The check itself: either name of the button is caught; the Scheduler's Pair… and "paired", "Paired" are not.
   assert.deepEqual(buttonsNamedIn('Check that Google Drive is running, then press Pair again.', first, again), ['Pair again']);
   assert.deepEqual(buttonsNamedIn('Type the code, then press Pair.', first, again), ['Pair']);
-  assert.deepEqual(buttonsNamedIn('Press Pair… on this machine’s row. It isn’t paired. Paired with key k1. Already pairing.', first, again), []);
+  assert.deepEqual(buttonsNamedIn('Press Pair… on this machine’s row. It isn’t paired. Paired. Already pairing.', first, again), []);
   assert.deepEqual(buttonsNamedIn('Press Pair.', 'Pair', 'Pair'), [], 'a name both states show may be used');
 });
