@@ -10,6 +10,7 @@ consume as written and each amendment with its reason and source file.
 | Board lists `piraiders-board-list/1` (`To Boards/<boardKey>/list.json`) | `board-list.md` (P1–P7, L1–L12; the colours file) | `board-list.schema.json`, `colours.schema.json` |
 | A TriCaster's or 3Play's own list (contract 1.3; the same schema, agreed with the Scheduler, whose copy is `docs/engine/courier/machine-list.md`) | `machine-list.md` (O1–O7) | `board-list.schema.json` |
 | The whole season on every list (contract 1.4; the same schema, the Scheduler's copy is `docs/engine/courier/season-list.md`) | `season-list.md` (N1–N6) | `board-list.schema.json` |
+| The schools' names for an Engine `piraiders-board-schools/1` (contract 1.5; the Scheduler's copy is `docs/engine/courier/school-names.md`) | `school-names.md` (H1–H5) | `school-names.schema.json` |
 | Files stay on the machine for the season (contract 1.5; the same schema) | `season-files.md` (K1–K6) | `board-list.schema.json` |
 | Engine reports version 2 `piraiders-engine-report/2` | `report-2.md` (R1–R12 amended, D1–D6) | `report-2.schema.json` |
 | Engine reports version 3 `piraiders-engine-report/3` (contract 1.1, frozen) | `report-3.md` (`button_check` only; B1–B3) | `report-3.schema.json` |
@@ -24,7 +25,7 @@ depends on it; frozen at 1.0 on Dec 2. The Scheduler (Q-038) and the Engine (Q-0
 ## Fixtures
 
 `fixtures/` (everything made up): `board-lists/<case>/list.json` and `reports/<case>/<installationId>/<file>` are written
-by `node tools/contract_fixtures.js` (with `colours/<case>/colours.json`; reports compact, except 28 printed as the Engine prints); each `expected.json` is written by hand from the text and says why. Reports are
+by `node tools/contract_fixtures.js` (with `colours/<case>/colours.json` and `school-names/<case>/schools.json`; reports compact, except 28 printed as the Engine prints); each `expected.json` is written by hand from the text and says why. Reports are
 signed in mode B with `reports/context.json`'s made-up key `k2` (`k1` retired). A repository passes the fixtures when its
 own reader gives every case's `result` (a colours case: `valid`; and, for an applied list, `clearsPrevious` and each entry's `savedAs` or
 `refused`). `tests/contract.test.js` checks them here with a test-only reference reader.
@@ -49,6 +50,8 @@ Scheduler commit and each list's SHA-256, and `tools/check.sh` fails when one no
 | 20, 22–24, 28, 29, 31 | applied: sha256 on a big file and none on a small one; names Windows holds; the same file on two events (L10); a 12-character team code; a board turned off; a button name with a slash and a colon | | |
 
 Colours cases (`colours.schema.json`): 01 valid; 02 lower-case hex and 03 a lower-case team code, not valid.
+
+School names cases (`school-names.schema.json`, contract 1.5): 01 valid; 02 an empty name and 03 a colour in the file, not valid.
 
 ## Contract 1.1, frozen (row C-024)
 

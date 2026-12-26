@@ -40,7 +40,7 @@ test('contract: the fixture inputs are exactly what tools/contract_fixtures.js w
 });
 
 test('contract: every case has a hand-written expected.json', () => {
-  for (const d of ['board-lists', 'reports', 'colours', 'reports-1.1']) for (const c of cases(d)) assert.ok(fs.existsSync(path.join(FIX, d, c, 'expected.json')), d + '/' + c);
+  for (const d of ['board-lists', 'reports', 'colours', 'reports-1.1', 'school-names']) for (const c of cases(d)) assert.ok(fs.existsSync(path.join(FIX, d, c, 'expected.json')), d + '/' + c);
 });
 
 for (const c of cases('board-lists')) {
@@ -63,6 +63,11 @@ for (const c of cases('colours')) {
     assert.equal(valid('colours.schema.json', ref.strictParse(fs.readFileSync(path.join(FIX, 'colours', c, 'colours.json')), 1048576)), exp.valid);
   });
 }
+for (const c of cases('school-names')) test('school names file ' + c, () => {
+  const exp = readJson(path.join(FIX, 'school-names', c, 'expected.json')), doc = ref.strictParse(fs.readFileSync(path.join(FIX, 'school-names', c, 'schools.json')), 1048576);
+  assert.equal(valid('school-names.schema.json', doc), exp.valid);
+  assert.equal(contractAjv()('school-names.schema.json', doc), exp.valid);
+});
 
 const ctx = readJson(path.join(FIX, 'reports', 'context.json'));
 for (const c of cases('reports')) {
@@ -163,7 +168,7 @@ test('board list schema: a button name is free text as typed in Daktronics, with
 test('contract: 1.0, frozen, everywhere', () => {
   for (const f of ['README.md', 'board-list.md', 'report-2.md', 'AGREEMENT.md']) assert.match(fs.readFileSync(path.join(ref.CONTRACT, f), 'utf8'), /1\.0, frozen/, f);
   for (const [f, sch] of Object.entries(ref.loadSchemas())) {
-    if (f === 'report-3.schema.json') continue;   // contract 1.1 (C-024), below
+    if (['report-3.schema.json', 'school-names.schema.json'].includes(f)) continue;   // contracts 1.1 (C-024, below) and 1.5
     assert.match(sch.title, /1\.0, frozen/, f);
     assert.doesNotMatch(sch.title, /draft/, f);
   }
@@ -226,6 +231,7 @@ function fixtureDocuments() {
   walk(path.join(FIX, 'reports'), 'report-2.schema.json');
   walk(path.join(FIX, 'reports-1.1'), 'by contractVersion');
   walk(path.join(FIX, 'colours'), 'colours.schema.json');
+  walk(path.join(FIX, 'school-names'), 'school-names.schema.json');
   return out;
 }
 
@@ -243,7 +249,7 @@ test('contract: Ajv 2020 + formats (strict, as the Engine gate) and the referenc
     seen[schema + ' ' + mine] = true;
   }
   assert.ok(parsed >= 40, 'only ' + parsed + ' fixture documents parsed');
-  for (const f of ['board-list.schema.json', 'report-2.schema.json', 'colours.schema.json', 'report-3.schema.json']) for (const v of [true, false]) assert.ok(seen[f + ' ' + v], f + ' has no ' + v + ' case');
+  for (const f of ['board-list.schema.json', 'report-2.schema.json', 'colours.schema.json', 'report-3.schema.json', 'school-names.schema.json']) for (const v of [true, false]) assert.ok(seen[f + ' ' + v], f + ' has no ' + v + ' case');
 });
 
 test('contract: Ajv refuses what each SCHEMA_INVALID fixture expects it to refuse', () => {
@@ -302,6 +308,9 @@ test('contract: Ajv and the reference checker agree at every length, count and u
   }
   const col = () => load('colours/01-valid/colours.json'), C2 = 'colours.schema.json';
   for (const [n, want] of [[200, true], [201, false]]) add('colour schools ' + n, C2, () => { const d = col(); d.schools = {}; for (let k = 0; k < n; k++) d.schools['T' + k] = { primary: null, secondary: null }; return d; }, want);
+  const names = () => load('school-names/01-valid/schools.json'), C3 = 'school-names.schema.json';
+  for (const [n, want] of [[200, true], [201, false]]) add('named schools ' + n, C3, () => { const d = names(); d.schools = {}; for (let k = 0; k < n; k++) d.schools['T' + k] = { name: 'School ' + k, mascot: null }; return d; }, want);
+  for (const [name, want] of [['N'.repeat(100), true], ['N'.repeat(101), false], [' Northfield', false], ['Northfield ', false], ['North\nfield', false]]) add('school name ' + JSON.stringify(name.slice(0, 12)) + ' ' + name.length, C3, () => { const d = names(); d.schools.NTH.name = name; return d; }, want);
   add('colour school named CON', C2, () => { const d = col(); d.schools.CON = d.schools.ROW; return d; }, false);
   for (const [n, want] of [[50, true], [51, false]]) add('eventKeys ' + n, L, () => { const d = list(); d.files[0].eventKeys = times(n, k => 'EV' + String(k + 1000)); return d; }, want);
   add('eventKeys repeated', L, () => { const d = list(); d.files[0].eventKeys = ['EV0101', 'EV0101']; return d; }, false);

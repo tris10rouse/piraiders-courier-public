@@ -214,7 +214,17 @@ const colours = { '01-valid': json(COLOURS) };
 x = C(COLOURS); x.schools.ROW.primary = '#1f4e9c'; colours['02-lower-case-hex'] = json(x);
 x = C(COLOURS); x.schools['row'] = x.schools.ROW; delete x.schools.ROW; colours['03-team-code-lower-case'] = json(x);
 
+const SCHOOLS = { contractVersion: 'piraiders-board-schools/1', boardKey: 'BD0002', schoolYear: '2026-2027', schools: {
+  NTH: { name: 'Northfield', mascot: 'Herons' }, RVB: { name: 'Riverbend', mascot: null } } };
+const schoolNames = { '01-valid': json(SCHOOLS) };
+x = C(SCHOOLS); x.schools.RVB.name = ''; schoolNames['02-empty-name'] = json(x);
+x = C(SCHOOLS); x.schools.NTH.primary = '#1F4E9C'; schoolNames['03-a-colour'] = json(x);
+
 function write(out) {
+  for (const [n, text] of Object.entries(schoolNames)) {
+    fs.mkdirSync(path.join(out, 'school-names', n), { recursive: true });
+    fs.writeFileSync(path.join(out, 'school-names', n, 'schools.json'), text);
+  }
   for (const [n, text] of Object.entries(colours)) {
     fs.mkdirSync(path.join(out, 'colours', n), { recursive: true });
     fs.writeFileSync(path.join(out, 'colours', n, 'colours.json'), text);
