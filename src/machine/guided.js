@@ -6,8 +6,8 @@
 //   the PiRaiders folder  checked by finding "PiRaiders Broadcast Exchange/To Boards" inside it; its boards are the
 //                     folders there whose name is a board key, named by their list's boardName (board-list.md, "How a
 //                     machine finds its boards")
-//   pairing           the key number and the code go to the DPAPI key store (src/machine/keystore.js) and nowhere else:
-//                     never a file, a log, an answer or the draft. The installation id is the name of this machine's
+//   pairing           the key (its number travels in the code) goes to the DPAPI key store
+//                     (src/machine/keystore.js) and nowhere else: never a file, a log, an answer or the draft. The installation id is the name of this machine's
 //                     folder in "From Engine" (report-2 E7; src/core/setup.js pickLeaf)
 //   practice run      every list read, each entry decided as a pass would, nothing copied or written
 // Codes and counts only leave here for the log; names, folders and sizes go only to his window.
@@ -22,6 +22,7 @@ const store = require('./store.js');
 const setupStore = require('./setup.js');
 const copy = require('./copy.js');
 const { decodePairingCode } = require('../../vendor/engine/exchange-report.cjs');
+const { readPairingCode } = require('../core/pairing-code.js');
 const { dpapiKeyStore } = require('./keystore.js');
 const { STATE_DIR } = require('./reports.js');
 
@@ -127,14 +128,15 @@ async function claimLeaf({ dir, root, installationId, keyStore, states }) {
   } catch { return false; } finally { try { await writer.close(); } catch { /* closed */ } }
 }
 
-// Pairing. keyId and code are his typing; the code is decoded to the 32 key bytes, which go only to the key store
-// (wiped from memory after). chosen: the folder he chose when several are fresh. Answers { ok, code, keyId?,
+// Pairing. code is his typing, and keyId too with a code from an older Scheduler (otherwise empty). The code is
+// decoded to the 32 key bytes, which go only to the key store (wiped from memory after). chosen: the folder he chose when several are fresh. Answers { ok, code, keyId?,
 // installationId? }: never the code or the key.
-async function pair({ dir, root, current, chosen = null, keyId, code, keyStore, states, claim = claimLeaf }) {
-  if (typeof keyId !== 'string' || !rule.KEY_ID.test(keyId.trim().toLowerCase())) return { ok: false, code: 'BAD_KEY_NUMBER' };
-  const id = keyId.trim().toLowerCase();
-  let secret;
-  try { secret = decodePairingCode(code); } catch { return { ok: false, code: 'REPORT_PAIRING_CODE_INVALID' }; }
+async function pair({ dir, root, current, chosen = null, keyId = '', code, keyStore, states, claim = claimLeaf }) {
+  const typedId = typeof keyId === 'string' && keyId.trim() ? keyId.trim().toLowerCase() : null;
+  const got = readPairingCode(code, typedId && rule.KEY_ID.test(typedId) ? typedId : null);
+  if (!got.ok) return { ok: false, code: got.code === 'REPORT_PAIRING_KEY_NEEDED' && typedId ? 'BAD_KEY_NUMBER' : got.code };
+  const id = got.keyId;
+  const secret = decodePairingCode(got.code);
   try {
     if (!root || !rootOk(root)) return { ok: false, code: 'NO_ROOT' };
     if (chosen !== null && (typeof chosen !== 'string' || !rule.UUID_V4.test(chosen))) return { ok: false, code: 'CHOICE_GONE' };

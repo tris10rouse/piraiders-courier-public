@@ -2,7 +2,7 @@
 // The guided setup and the practice run (row C-019, the deck's slide 8). Four steps, shown together in one window:
 //   1 Which machine?   the machine type (its default jobs switched on, jobs.defaultSettings), the PiRaiders folder as
 //                      Drive for desktop shows it, and the boards this machine serves (ticked from each list's name)
-//   2 Pair it          the key number and the code the Scheduler shows once (kept only by DPAPI, src/machine/keystore.js)
+//   2 Pair it          the code the Scheduler shows once (kept only by DPAPI, src/machine/keystore.js)
 //   3 Point the folders  the folder picker for each job that is on (as the Jobs screen does)
 //   4 Practice run     what a pass would copy (files, size, space after) and skip, nothing copied; then Start delivering
 // Until Start delivering, what steps 1 and 2 chose waits in `setup.draft.json` (src/machine/guided.js); the press
@@ -76,9 +76,10 @@ function leafChoices(leaves, current, nowMs) {
 
 const PAIR_WORDS = Object.freeze({
   PAIRED: 'The code is kept safe on this machine and isn’t shown again.',
-  BAD_KEY_NUMBER: 'Type the key number the Scheduler shows, like k1.',
-  REPORT_PAIRING_CODE_INVALID: 'That code isn’t right. Check the 52 letters and digits the Scheduler shows and type them again.',
+  BAD_KEY_NUMBER: 'Type the key number the Scheduler shows with the code, like k1.',
+  REPORT_PAIRING_CODE_INVALID: 'That code isn’t right. Check it against the Scheduler’s Pair… window and enter it again.',
   NO_ROOT: 'Choose the PiRaiders folder first (step 1).',
+  REPORT_PAIRING_KEY_NEEDED: 'This code is from an older Scheduler. Type the key number shown with it too, like k1.',
   NO_LEAF: 'The Scheduler’s folder for this machine isn’t here yet. Press Pair… on this machine’s row in the Scheduler, wait a minute for Google Drive, then try again.',
   SEVERAL_LEAVES: 'More than one machine is waiting to be paired. Choose the one made when you pressed Pair… for this machine (the Scheduler’s Pair… window shows the same time), then try again.',
   CHOICE_GONE: 'That one has just been paired by another machine. Look at the list again and choose.',
