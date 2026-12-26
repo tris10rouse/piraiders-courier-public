@@ -351,7 +351,7 @@ test('guided setup: the key number goes in the key store\'s file; the key itself
   const code = codeOf(crypto.randomBytes(32));
   const win = await openWindow(w, { keyStore: dpapiKeyStore({ dir: path.join(w.dir, 'Reports'), run }) });
   try {
-    const r = await win.post('setup/pair', { keyId: 'k4', code });
+    const r = await win.post('setup/pair', { keyId: ' K4 ', code });
     assert.equal(r.ok, true, r.code);
     assert.deepEqual(guided.pairedKey(w.dir), { keyId: 'k4' });
     assert.deepEqual(r.screen.paired, { keyId: 'k4' });
