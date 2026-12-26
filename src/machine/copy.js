@@ -457,46 +457,36 @@ async function forgetRestored(courierDir, job, savedName) {
   return true;
 }
 
-// ---- clearing Previous: after the next event using the file, and at the school-year rollover (decision H) ----
+// ---- the kept versions: they stay until he clears them out (src/machine/cleanup.js) ----
 
-// list: the board list just applied. Returns { cleared } (a count). A damaged index clears nothing.
-// The new index is written first (without the versions about to go), then the files are deleted, so a failure to
-// write it deletes nothing; a delete that fails puts its record back, due now, for the next pass (row C-017).
-async function tidyPrevious(courierDir, list, nowMs) {
-  const loaded = await loadIndex(courierDir);
-  if (!loaded.index) return { cleared: 0, problem: loaded.problem };
-  const dated = plan.datePrevious(loaded.index, list);
-  const go = plan.previousToClear(dated, list.schoolYear, nowMs);
-  const going = new Set(go.records.map(r => r.id));
-  const index = { ...dated, schoolYear: plan.nextSchoolYear(dated.schoolYear, list.schoolYear), records: dated.records.filter(r => !going.has(r.id)) };
-  if (JSON.stringify(index) !== JSON.stringify(loaded.index)) await saveIndex(courierDir, index);   // asked at every pass
-  const stuck = [];
-  for (const r of go.records) {
-    try { await fsp.unlink(relPath(courierDir, r.rel)); } catch (e) {
-      if (!e || e.code !== 'ENOENT') stuck.push({ ...r, clearAfterMs: r.clearAfterMs === null ? nowMs : Math.min(r.clearAfterMs, nowMs) });
-    }
-  }
-  if (stuck.length) await saveIndex(courierDir, { ...index, records: [...index.records, ...stuck].sort((a, b) => a.id - b.id) });
-  const gone = { size: go.records.length - stuck.length };
-  // Empty day folders go too (only folders inside Previous/<job>/).
-  for (const job of JOB_IDS) {
-    const jd = path.join(previousRoot(courierDir), job);
-    let days = [];
-    try { days = await fsp.readdir(jd); } catch { continue; }
-    for (const d of days) { try { await fsp.rmdir(path.join(jd, d)); } catch { /* not empty */ } }
-  }
-  return { cleared: gone.size, problem: null };
-}
-
-// Dates the kept versions of files that left every list (core dateUnlisted); tidyPrevious clears them when due.
-// docs: the applied list of every board this machine serves. Returns how many were dated.
-async function tidyUnlisted(courierDir, docs, nowMs) {
+// The school year an older courier reads in the index. A damaged index is left as it is.
+async function setIndexYear(courierDir, schoolYear) {
   const { index } = await loadIndex(courierDir);
-  if (!index) return 0;
-  const dated = plan.dateUnlisted(index, docs, nowMs);
-  const n = dated.records.filter((r, i) => r !== index.records[i]).length;
-  if (n) await saveIndex(courierDir, dated);
-  return n;
+  if (index && index.schoolYear !== schoolYear) await saveIndex(courierDir, { ...index, schoolYear });
 }
 
-module.exports = { hashCache, knownHashes, dropStaged, deliver, replacedVersionOf, inFolder, restore, listPrevious, loadRestored, recordRestored, forgetRestored, RESTORED, PENDING, loadPending, notePending, clearPending, loadRestoredAll, resetRestored, tidyPrevious, tidyUnlisted, recover, loadIndex, fileInUse, freeBytes, hashes, moveFile, PREVIOUS };
+// Every kept version with its file, for Clear out old files…: only one that is still there and still its size.
+async function keptVersions(courierDir) {
+  const { index } = await loadIndex(courierDir), out = [];
+  for (const r of index ? index.records : []) {
+    const file = relPath(courierDir, r.rel);
+    try { const st = await fsp.lstat(file); if (st.isFile() && st.size === r.size) out.push({ ...r, file }); } catch { /* gone, or it can't be read now */ }
+  }
+  return out;
+}
+
+// Deletes kept version `rec` (from keptVersions). Its record goes first, so a failure to write the index deletes
+// nothing; a delete that fails puts the record back (row C-017). Called inside the copy lock.
+async function dropKept(courierDir, rec) {
+  const { index } = await loadIndex(courierDir);
+  if (!index || !index.records.some(r => r.id === rec.id && r.rel === rec.rel && r.md5 === rec.md5 && r.keptAtMs === rec.keptAtMs)) return false;
+  await saveIndex(courierDir, { ...index, records: index.records.filter(r => r.id !== rec.id) });
+  const file = relPath(courierDir, rec.rel);
+  try { await fsp.unlink(file); } catch (e) {
+    if (!e || e.code !== 'ENOENT') { await saveIndex(courierDir, index); return false; }
+  }
+  try { await fsp.rmdir(path.dirname(file)); } catch { /* another kept version is in that day's folder */ }
+  return true;
+}
+
+module.exports = { hashCache, knownHashes, dropStaged, deliver, replacedVersionOf, inFolder, restore, listPrevious, loadRestored, recordRestored, forgetRestored, RESTORED, PENDING, loadPending, notePending, clearPending, loadRestoredAll, resetRestored, setIndexYear, keptVersions, dropKept, recover, loadIndex, fileInUse, freeBytes, hashes, moveFile, PREVIOUS };

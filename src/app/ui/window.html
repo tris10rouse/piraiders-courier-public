@@ -125,6 +125,12 @@ function drawJobs(sc, said) {
   st.append(now);
   main.append(st);
   if (sc.season) main.append(el('p', 'status', sc.season));
+  if (sc.lastSeason) {
+    const p = el('div', 'status'), go = el('button', null, 'Clear out old files…');
+    go.addEventListener('click', () => { location.hash = 'cleanup'; });
+    p.append(el('span', null, sc.lastSeason), go);
+    main.append(p);
+  }
   if (sc.quiet) {
     const p = el('div', 'status'), go = el('button', null, 'Copy now');
     go.addEventListener('click', () => act('quiet/off', {}, go, false));
@@ -287,25 +293,33 @@ function drawCleanup(sc, said) {
   main.replaceChildren();
   if (said) main.append(el('p', 'said ' + (said.ok ? 'ok' : 'bad'), said.words));
   if (sc.why) { main.append(el('p', 'status', sc.why)); return; }
-  if (!sc.files.length) { main.append(el('p', 'status', 'Nothing to clear out. Every file the courier delivered here is still wanted.')); return; }
-  main.append(el('p', 'note', 'The courier put these files here, and nothing on the Scheduler’s list for the coming week uses them. A file for a later game can show here too. Tick the ones to delete. If the Scheduler lists one again, the courier copies it again from Google Drive.'));
-  const boxes = [], bar = el('div', 'status'), go = el('button', null, ''), all = el('button', null, 'Tick all');
+  if (!sc.files.length) { main.append(el('p', 'status', 'Nothing to clear out. Every file the courier delivered here is still on the Scheduler’s list.')); return; }
+  main.append(el('p', 'note', 'The courier put these files here, and no game still to come uses them. They stay until you delete them. Tick the ones to delete. If the Scheduler lists one again, the courier copies it again from Google Drive.'));
+  const boxes = [], bar = el('div', 'status'), go = el('button', null, ''), all = el('button', null, 'Tick all'), old = sc.files.filter(f => f.last).length;
   const picked = () => sc.files.filter((f, i) => boxes[i].checked);
   const sum = fs => { const n = fs.reduce((t, f) => t + f.bytes, 0); return n >= 1e9 ? (n / 1e9).toFixed(1) + ' GB' : n >= 1e6 ? Math.round(n / 1e6) + ' MB' : Math.max(1, Math.round(n / 1e3)) + ' KB'; };
   const count = () => { const p = picked(); go.disabled = !p.length; go.textContent = p.length ? 'Delete ' + p.length + (p.length === 1 ? ' file (' : ' files (') + sum(p) + ')…' : 'Delete…'; };
   all.addEventListener('click', () => { const on = picked().length < boxes.length; for (const b of boxes) b.checked = on; count(); });
   go.addEventListener('click', () => clearOut(picked(), sum(picked()), go));
-  bar.append(all, go);
+  bar.append(all);
+  if (old && old < sc.files.length) {
+    const last = el('button', null, 'Tick last season’s');
+    last.addEventListener('click', () => { sc.files.forEach((f, i) => { boxes[i].checked = f.last; }); count(); });
+    bar.append(last);
+  }
+  bar.append(go);
   main.append(bar);
   const list = el('div', 'job');
   list.style.display = 'block';
+  let part = null;
   for (const f of sc.files) {
+    if (old && f.last !== part) { part = f.last; list.append(el('div', 'name', f.last ? 'Last season' : 'This season')); }
     const row = el('label', 'version'), what = el('div'), box = el('input');
     box.type = 'checkbox';
     box.addEventListener('change', count);
     boxes.push(box);
     what.style.flex = '1';
-    what.append(el('div', 'vname', f.savedName), el('div', 'vday', f.job + ' · file dated ' + dayOf(f.datedMs)));
+    what.append(el('div', 'vname', f.savedName), el('div', 'vday', f.job + (f.replaced ? ' · older version, replaced ' : ' · file dated ') + dayOf(f.datedMs)));
     row.append(box, what, el('div', 'vday', f.size));
     list.append(row);
   }
