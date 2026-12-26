@@ -192,6 +192,7 @@ const sizeWords = n => (n >= 1e9 ? (n / 1e9).toFixed(1) + ' GB' : n >= 1e6 ? Mat
 const lastSeasonWords = old => 'The season rolled over. ' + (old.files === 1 ? '1 file' : old.files + ' files') + ' from last season (' + sizeWords(old.bytes) + ') can go. Tick what to delete in Clear out old files.';
 function cleanScreen(settings, got) {
   return { machine: machineName(settings && settings.machineType), why: got.code ? CLEAN_WHY[got.code] || CLEAN_WHY.INTERNAL_ERROR : null, more: got.more,
+    stay: got.stay ? (got.stay === 1 ? '1 old file is' : got.stay + ' old files are') + ' marked in the Scheduler to stay on this computer, so ' + (got.stay === 1 ? 'it isn’t' : 'they aren’t') + ' listed.' : null,
     files: got.files.map(f => ({ id: f.id, savedName: f.savedName, job: jobName(f.job), bytes: f.size, size: sizeWords(f.size), datedMs: Math.round(f.mtimeMs), replaced: !!f.replacedAtMs, last: !!f.last })) };
 }
 function cleanWords(r) {

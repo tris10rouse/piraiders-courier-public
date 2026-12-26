@@ -58,6 +58,7 @@ const { cleanup } = require('./cleanup.js');
 const seasons = require('./season.js');
 const { createLock } = require('./lock.js');
 const { createLists } = require('./pass_lists.js');
+const { createStays } = require('./stay.js');
 const { createRestores } = require('./pass_restores.js');
 const { createDeliverer } = require('./pass_deliver.js');
 const { createButtons } = require('./pass_buttons.js');
@@ -94,6 +95,7 @@ function createPass({ dir, log = () => {}, now = () => Date.now(), loadSetup, lo
     try { return await fn(); } finally { if (--held === 0) { try { updateStore.clearCopy(dir); } catch { log('COPY_MARK_FAILED'); } } }
   });
   const lists = createLists({ dir, log, now, valid, read, getSetup });
+  const stays = createStays({ dir, log });
   const restores = createRestores({ dir, log, now, lists, exclusive, getSetup, getSettings });
   const files = createDeliverer({ dir, log, now, exclusive, hooks: hooks.copy });
   const buttons = createButtons({ dir, log, now, applied: lists.applied, getSettings, check, edited: () => { trigger(); } });
@@ -354,6 +356,7 @@ function createPass({ dir, log = () => {}, now = () => Date.now(), loadSetup, lo
     driveGoneMs = driveGone ? (driveGoneMs === null ? nowMs : driveGoneMs) : null;
     if (!driveGone) driveTold = false;
     const { boards, badLists } = await lists.readLists(setup, nowMs);
+    await stays.look(setup);
     if (boards.length && w) await say(w.boardListReceived());
     await settle(setup, boards, himPaused, nowMs);
 
@@ -432,7 +435,7 @@ function createPass({ dir, log = () => {}, now = () => Date.now(), loadSetup, lo
   const clean = cleanup({ dir, buttons: buttons.live, hooks: hooks.copy, state: () => {
     const { setup } = getSetup(), { settings, problem } = getSettings();
     return { settings, settingsProblem: problem, states: problem ? [] : check(settings), served: setup ? setup.boards : [],
-      docs: Object.values(lists.applied).map(a => a.doc), readAtMs: lists.readAt, nowMs: now() };
+      docs: Object.values(lists.applied).map(a => a.doc), readAtMs: lists.readAt, stay: stays.marks(setup ? setup.boards : []), nowMs: now() };
   } });
   async function clearOut(ids) {
     const r = await exclusive(() => clean.remove(ids));

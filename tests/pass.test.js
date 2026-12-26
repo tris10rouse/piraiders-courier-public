@@ -816,6 +816,34 @@ test('season: files stay after their games, a year on too; the rollover only off
   cleanLogs(w.log);
 });
 
+test('stay: a file he marked in the Scheduler is never offered, a kept version too, and a mark is never lost to a missing or broken file', async () => {
+  const w = world(), at = path.join(w.root, 'PiRaiders Broadcast Exchange', 'To Boards', 'BD0001', 'stay.json');
+  const file = (n, o = {}) => { const e = entry({ text: 'video ' + n, fileKey: 'EF000' + n, name: n + '.mp4', drivePath: 'Hype Videos/' + n + '.mp4', ...o }); e.button.buttonKey = 'BB000' + n; return e; };
+  const mark = (staySequence, texts, more = {}) => fs.writeFileSync(at, JSON.stringify({ contractVersion: 'piraiders-stay/1', boardKey: 'BD0001', staySequence, files: texts.map(t => ({ md5: md5(Buffer.from(t)) })), ...more }));
+  const look = async () => { await w.pass.runOnce(); const g = await w.pass.oldFiles(); return [g.code, g.files.map(f => f.savedName), g.stay]; };
+  w.list('BD0001', 12, [file(1, { text: 'v1' }), file(2), file(3)]);
+  await w.pass.runOnce();
+  w.list('BD0001', 13, [file(1, { text: 'v2 longer', version: 2 })]);
+  await w.pass.runOnce();
+  w.list('BD0001', 14, [], [], { schoolYear: '2027-2028' });
+  assert.deepEqual(await look(), [null, ['1.mp4', '2.mp4', '3.mp4', '1.mp4'], 0], 'an older Scheduler writes no marks');
+  const before = (await w.pass.oldFiles()).files;
+  fs.writeFileSync(at, '{');
+  assert.deepEqual(await look(), ['NOT_KNOWN', [], 0], 'marks that were never read: nothing is offered');
+  mark(2, ['v1', 'video 2']);
+  assert.deepEqual(await look(), [null, ['1.mp4', '3.mp4'], 2]);
+  assert.deepEqual(w.pass.lastSeason(), { files: 2, bytes: 16 });
+  const r = await w.pass.clearOut(before.map(f => f.id));
+  assert.deepEqual([r.removed, r.kept], [2, 2], 'ticked on an old screen: the marked ones stay');
+  assert.equal(w.read('2.mp4'), 'video 2');
+  for (const broken of [() => mark(1, []), () => mark(3, [], { boardKey: 'BD0002' }), () => mark(3, [], { extra: 1 }), () => fs.writeFileSync(at, 'x'), () => fs.unlinkSync(at)]) { broken(); assert.deepEqual(await look(), [null, [], 2]); }
+  w.pass = w.restart();
+  assert.deepEqual(await look(), [null, [], 2], 'kept over a restart');
+  mark(4, []);
+  assert.deepEqual(await look(), [null, ['2.mp4', '1.mp4'], 0], 'the marks taken off');
+  cleanLogs(w.log);
+});
+
 test('season: a machine that updates over a rollover knows last season from the year its Previous index kept', async () => {
   const w = world();
   w.list('BD0001', 12, [entry({ text: 'v1' })]);
