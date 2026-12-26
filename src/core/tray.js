@@ -189,9 +189,10 @@ const CLEAN_WHY = Object.freeze({
   INTERNAL_ERROR: 'Something went wrong. Press Check now, then try again.',
 });
 const sizeWords = n => (n >= 1e9 ? (n / 1e9).toFixed(1) + ' GB' : n >= 1e6 ? Math.round(n / 1e6) + ' MB' : Math.max(1, Math.round(n / 1e3)) + ' KB');
+const lastSeasonWords = old => 'The season rolled over. ' + (old.files === 1 ? '1 file' : old.files + ' files') + ' from last season (' + sizeWords(old.bytes) + ') can go. Tick what to delete in Clear out old files.';
 function cleanScreen(settings, got) {
   return { machine: machineName(settings && settings.machineType), why: got.code ? CLEAN_WHY[got.code] || CLEAN_WHY.INTERNAL_ERROR : null, more: got.more,
-    files: got.files.map(f => ({ id: f.id, savedName: f.savedName, job: jobName(f.job), bytes: f.size, size: sizeWords(f.size), datedMs: Math.round(f.mtimeMs) })) };
+    files: got.files.map(f => ({ id: f.id, savedName: f.savedName, job: jobName(f.job), bytes: f.size, size: sizeWords(f.size), datedMs: Math.round(f.mtimeMs), replaced: !!f.replacedAtMs, last: !!f.last })) };
 }
 function cleanWords(r) {
   if (r.code) return 'Nothing was deleted. ' + (CLEAN_WHY[r.code] || CLEAN_WHY.INTERNAL_ERROR);
@@ -224,6 +225,7 @@ function jobsScreen(settings, settingsProblem, states, paused = null, more = {})
     checked: checkedWords(more),
     quiet: more.quietFiles > 0 ? (more.quietFiles === 1 ? '1 file waits' : more.quietFiles + ' files wait') + ' until the game ends, so nothing slows the show.' : null,
     season: more.seasonShort ? seasonWords(more.seasonShort) : null,
+    lastSeason: more.lastSeason ? lastSeasonWords(more.lastSeason) : null,
     version: typeof more.version === 'string' ? more.version : null,
     paused: paused && PAUSE_WORDS[paused] ? { code: paused, words: PAUSE_WORDS[paused], button: PAUSE_BUTTON, explain: PAUSE_EXPLAIN } : null,
     driveNote: driveNote(more.root, more.platform),
@@ -401,6 +403,6 @@ module.exports = {
   PAUSE_WORDS, PAUSE_BUTTON, PAUSE_EXPLAIN, RESET_WORDS,
   buttonsScreen, buttonWords, BUTTON_WORDS, CHECK_WORDS, SYNC_WORDS, BUTTONS_PROBLEM_WORDS, BUTTON_JOB_IDS,
   restoreScreen, restoreBlock, versionCheck, restoreWords, RESTORE_WORDS, RESTORE_WHY, GAME_ON_WORDS,
-  trayState, trayView, jobsScreen, troubleWords, TROUBLE_WORDS, checkedWords, checkWords, cleanScreen, cleanWords, driveNote, DRIVE_WORDS, machineName, jobName, clip,
+  trayState, trayView, jobsScreen, troubleWords, TROUBLE_WORDS, checkedWords, checkWords, cleanScreen, cleanWords, lastSeasonWords, driveNote, DRIVE_WORDS, machineName, jobName, clip,
   MENU, MENU_IDS, SCREEN_IDS, READY, MACHINE_NAMES, PROBLEM_WORDS, JOB_HINTS, STATE_WORDS, TIP_MAX, TITLE,
 };

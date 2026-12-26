@@ -32,6 +32,7 @@ primary.set('src/machine/update.js', 'self_update');
 primary.set('src/machine/guided.js', 'setup');
 primary.set('src/machine/pause.js', 'recent');
 primary.set('src/machine/ondisk.js', 'pass');
+primary.set('src/machine/season.js', 'pass');
 primary.set('src/app/ui.js', 'tray');
 primary.set('src/app/window.js', 'tray');
 primary.set('src/app/worker.js', 'package');

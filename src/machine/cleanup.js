@@ -1,6 +1,8 @@
 'use strict';
-// Clear out old files…: the files this courier put in a job's folder that no list here names any more, shown to him with
-// their sizes, and deleted only when he ticks them and confirms. Nothing here runs by itself.
+// Clear out old files…: the files this courier put in a job's folder that no list here names any more, and the kept
+// versions a newer file replaced, shown to him with their sizes, and deleted only when he ticks them and confirms.
+// Nothing here runs by itself: a file stays all season, also when its game is over, and those from before the last
+// rollover are shown first (season.js).
 //
 // A file is offered only when every one of these holds, and all are looked at again just before it is deleted:
 //   - the courier's own record says a delivery put it there (ondisk.json; never a restore), and it is still exactly
@@ -9,17 +11,21 @@
 //   - no button on this machine points at it, his own button edits included, and no restore record names it;
 //   - no game is on at any of those playback systems;
 //   - when it is deleted: nothing has it open.
+// A kept version is in the courier's own Previous folder, so only the lists, the game and the open file count for it.
 // Results carry codes and counts for the log; names go only to his window (hard rule 3).
 const fsp = require('fs').promises, crypto = require('crypto');
 const jobs = require('../core/jobs.js');
 const restoreRule = require('../core/restore.js');
 const copy = require('./copy.js');
 const ondisk = require('./ondisk.js');
+const plan = require('../core/copy.js');
+const seasons = require('./season.js');
 
 const FRESH_MS = 24 * 60 * 60 * 1000;
 const MAX_FILES = 500;                       // shown at once; the rest come once these are gone
 const low = s => String(s).toLowerCase();    // Windows: names compare without case
 
+const NO_SEASON = { schoolYear: null, sinceMs: 0, told: false };
 const idOf = f => crypto.createHash('sha256').update([f.job, f.folder, low(f.savedName), f.md5, f.size, f.mtimeMs].join('\n')).digest('hex').slice(0, 24);
 
 // Why nothing can be offered now, or null. served: the board keys; docs: their applied lists; readAtMs: boardKey -> when read.
@@ -54,28 +60,34 @@ function cleanup({ dir, state, buttons, hooks = {} }) {
       if (!f.isFile()) return null;
       if ((await copy.hashes(file)).md5 !== rec.md5) return null;
       const got = { job: rec.job, folder, savedName: rec.savedName, md5: rec.md5, size: f.size, mtimeMs: f.mtimeMs };
-      return { id: idOf(got), file, ...got };
+      return { id: idOf(got), file, ...got, replacedAtMs: null, last: plan.fromLastSeason(s.season, rec.year) };
     } catch { return null; }
   }
+  const keptOffer = (rec, s) => ({ id: idOf({ job: rec.job, folder: rec.rel, savedName: rec.savedName, md5: rec.md5, size: rec.size, mtimeMs: rec.keptAtMs }),
+    file: rec.file, job: rec.job, savedName: rec.savedName, size: rec.size, mtimeMs: rec.keptAtMs, replacedAtMs: rec.keptAtMs, last: plan.keptLastSeason(s.season, rec.keptAtMs) });
   async function facts() {
     const s = state(), code = blocked(s);
     if (code) return { code };
+    try { s.season = await seasons.loadSeason(dir) || NO_SEASON; } catch { return { code: 'NOT_KNOWN' }; }
     const b = await buttons(), restored = await copy.loadRestoredAll(dir);
     if (b.problem || !restored.file || restored.pending.length) return { code: 'NOT_KNOWN' };
     return { code: null, s, boards: b.boards, restored: restored.file };
   }
 
-  // { code, files: [{ id, job, savedName, size, mtimeMs }], more }: biggest first.
+  // { code, files: [{ id, job, savedName, size, mtimeMs, replacedAtMs, last }], more, lastSeason }: last season's first, then the
+  // biggest. replacedAtMs: when a newer file took its place, or null; lastSeason: { files, bytes } of every one with last.
   async function list() {
     const f = await facts();
-    if (f.code) return { code: f.code, files: [], more: 0 };
+    if (f.code) return { code: f.code, files: [], more: 0, lastSeason: null };
     const used = namesInUse(f.s.docs, f.boards), files = [];
     for (const rec of (await ondisk.loadOnDisk(dir)).records) {
       const o = await offer(rec, f.s, used, f.restored);
-      if (o) files.push({ id: o.id, job: o.job, savedName: o.savedName, size: o.size, mtimeMs: o.mtimeMs });
+      if (o) files.push(o);
     }
-    files.sort((a, b) => b.size - a.size || (a.savedName < b.savedName ? -1 : 1));
-    return { code: null, files: files.slice(0, MAX_FILES), more: Math.max(0, files.length - MAX_FILES) };
+    for (const rec of await copy.keptVersions(dir)) files.push(keptOffer(rec, f.s));
+    files.sort((a, b) => b.last - a.last || b.size - a.size || (a.savedName < b.savedName ? -1 : 1));
+    const old = files.filter(o => o.last), shown = files.slice(0, MAX_FILES).map(({ id, job, savedName, size, mtimeMs, replacedAtMs, last }) => ({ id, job, savedName, size, mtimeMs, replacedAtMs, last }));
+    return { code: null, files: shown, more: files.length - shown.length, lastSeason: { files: old.length, bytes: old.reduce((n, o) => n + o.size, 0) } };
   }
 
   // Deletes exactly the ids he approved, each only while it is still offered. Called inside the copy lock.
@@ -94,6 +106,13 @@ function cleanup({ dir, state, buttons, hooks = {} }) {
       try { await fsp.unlink(o.file); } catch { out.open++; continue; }
       out.removed++; out.bytes += o.size;
       try { await ondisk.forgetOnDisk(dir, o.job, o.savedName); } catch { /* the file is gone: never offered again */ }
+    }
+    for (const rec of await copy.keptVersions(dir)) {
+      const o = keptOffer(rec, f.s);
+      if (!want.delete(o.id)) continue;
+      if (blocked(state())) { out.kept++; continue; }
+      if (inUse(o.file) || !(await copy.dropKept(dir, rec))) { out.open++; continue; }
+      out.removed++; out.bytes += o.size;
     }
     out.kept += want.size;
     return out;

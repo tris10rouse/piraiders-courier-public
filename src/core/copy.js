@@ -1,6 +1,6 @@
 'use strict';
 // The safe copy's decisions (hard rule 2, row C-005): how much room a copy needs, the names it uses in the
-// destination folder, where an old version is kept in the courier's Previous folder, and when a kept version may go.
+// destination folder, where an old version is kept in the courier's Previous folder, and which season a file is from.
 // Pure: no file system, no clock (nowMs is passed in). The file work is src/machine/copy.js.
 
 const { JOB_IDS } = require('./jobs.js');
@@ -85,34 +85,6 @@ function checkIndex(v) {
   return v;
 }
 
-const ms = iso => { const t = Date.parse(iso); return Number.isFinite(t) ? t : null; };
-
-// "Previous files stay until the next event using that file has ended" (row C-005). A list names the events that use a
-// file in its `eventKeys` (contract draft 0.3), each one of the list's windows. For each kept version not yet dated:
-// the first of its file's windows that ends after it was kept is that next event, and its end is when the kept version
-// may go. Returns a new index (records it can't date yet are unchanged).
-function datePrevious(index, list) {
-  const endOf = new Map((list.windows || []).map(w => [w.eventKey, ms(w.end)]));
-  const ends = new Map((list.files || []).map(f => [f.fileKey,
-    (Array.isArray(f.eventKeys) ? f.eventKeys : []).map(k => endOf.get(k)).filter(e => e !== null && e !== undefined).sort((x, y) => x - y)]));
-  const records = index.records.map(r => {
-    if (r.clearAfterMs !== null || r.fileKey === null || !ends.has(r.fileKey)) return r;
-    const end = ends.get(r.fileKey).find(e => e > r.keptAtMs);
-    return end === undefined ? r : { ...r, clearAfterMs: end };
-  });
-  return { ...index, records };
-}
-
-// A kept version whose file no list names any more has no next event to wait for: it stays UNLISTED_DAYS, then goes.
-// docs: every list this machine serves (the caller has them all). Records already dated keep their date.
-const UNLISTED_DAYS = 30;
-function dateUnlisted(index, docs, nowMs) {
-  const listed = new Set(docs.flatMap(d => (d.files || []).map(f => f.fileKey)));
-  const records = index.records.map(r => (r.clearAfterMs !== null || r.fileKey === null || listed.has(r.fileKey) ? r
-    : { ...r, clearAfterMs: nowMs + UNLISTED_DAYS * 24 * 60 * 60 * 1000 }));
-  return { ...index, records };
-}
-
 // A school year as board-list.md writes it ("2026-2027"); anything else (missing, null, malformed) is no year at all.
 const YEAR_RE = /^\d{4}-\d{4}$/;
 const goodSchoolYear = y => typeof y === 'string' && YEAR_RE.test(y);
@@ -127,13 +99,20 @@ function nextSchoolYear(indexYear, listYear) {
   return indexYear;
 }
 
-// What to clear now. Decision H: a list with a later school year clears every kept version (the first list ever
-// seen only records its year; a missing, malformed or earlier year clears nothing, row C-017). Otherwise the kept
-// versions whose event has ended.
-function previousToClear(index, schoolYear, nowMs) {
-  if (index.schoolYear !== null && laterYear(schoolYear, index.schoolYear)) return { all: true, records: index.records.slice() };
-  return { all: false, records: index.records.filter(r => r.clearAfterMs !== null && nowMs >= r.clearAfterMs) };
+// The season on this machine: its school year, and when this courier saw the last rollover (0: none seen yet). Only a
+// list with a later school year is a rollover; a missing, malformed or earlier year changes nothing. Nothing is deleted
+// for it: Clear out old files… shows what is from before it.
+// season: what was known, or null; indexYear: the year an older courier kept in the Previous index.
+function nextSeason(season, indexYear, listYears, nowMs) {
+  const was = season ? season.schoolYear : indexYear;
+  const schoolYear = listYears.reduce(nextSchoolYear, was);
+  const rolled = was !== null && laterYear(schoolYear, was);
+  return { schoolYear, sinceMs: rolled ? nowMs : season ? season.sinceMs : 0, told: rolled ? false : season ? season.told : false };
 }
+// Is a delivered file (year: the school year of the last list that named it) or a kept version from before the rollover?
+// A delivery with no year was recorded before years were, so before any rollover this courier saw.
+const fromLastSeason = (season, year) => (goodSchoolYear(year) ? laterYear(season.schoolYear, year) : season.sinceMs > 0);
+const keptLastSeason = (season, keptAtMs) => keptAtMs < season.sinceMs;
 
 // A saved name the courier will write: a bare Windows file name (board-list.schema.json's fileName), never a path.
 // No separators, no drive or UNC prefix (":" and "\" are refused), no "." or "..", no leading space, no trailing
@@ -152,5 +131,5 @@ function safeName(n) {
 module.exports = {
   TEMP_SUFFIX, OLD_SUFFIX, INDEX_VERSION,
   neededBytes, jobNeededBytes, hasRoom, tempName, oldName, previousDay, previousName,
-  emptyIndex, checkIndex, goodRel, datePrevious, dateUnlisted, UNLISTED_DAYS, previousToClear, goodSchoolYear, nextSchoolYear, safeName,
+  emptyIndex, checkIndex, goodRel, goodSchoolYear, nextSchoolYear, nextSeason, fromLastSeason, keptLastSeason, safeName,
 };

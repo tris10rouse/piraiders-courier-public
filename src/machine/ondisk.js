@@ -1,6 +1,7 @@
 'use strict';
 // What the courier last put in each job's folder (row C-022): `ondisk.json` in the courier's folder, one record per
-// job and saved name: { job, savedName, fileKey, version, md5, source }. source (C-023): 'delivery' or 'restore', what
+// job and saved name: { job, savedName, fileKey, version, md5, source, year }. year: the school year of the last list that
+// named it (null: not known). source (C-023): 'delivery' or 'restore', what
 // put the file there; a record without one (older couriers) counts as a delivery. The delivery pass writes it after each delivery and a
 // restore after each restore (src/machine/copy.js). It answers two questions, both checked against the file's real
 // md5 so a stale record never answers:
@@ -64,7 +65,7 @@ async function recordOnDisk(courierDir, rec) {
   const file = await loadForChange(courierDir);
   const k = key(rec.job, rec.savedName);
   const next = { job: rec.job, savedName: rec.savedName, fileKey: rec.fileKey === undefined ? null : rec.fileKey,
-    version: rec.version === undefined ? null : rec.version, md5: rec.md5, source: sourceOf(rec) };
+    version: rec.version === undefined ? null : rec.version, md5: rec.md5, source: sourceOf(rec), year: rec.year === undefined ? null : rec.year };
   // A pass records every file it finds already in place: nothing is written while nothing changed.
   const was = file.records.find(x => key(x.job, x.savedName) === k);
   if (was && Object.keys(next).every(f => was[f] === next[f])) return;

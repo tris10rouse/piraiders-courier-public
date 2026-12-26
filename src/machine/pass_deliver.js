@@ -83,7 +83,7 @@ function createDeliverer({ dir, log, now, exclusive, hooks }) {
       });
       if (r.code === 'HELD' || r.ready) await noteStaged(p.job, folder, p.savedAs);   // its checked copy waits beside it
       if (r.ok) {
-        try { await ondisk.recordOnDisk(dir, { job: p.job, savedName: p.savedAs, fileKey: p.e.fileKey, version: p.e.version, md5: p.e.md5, source: 'delivery' }); } catch { log('ONDISK_FAILED', jobIndex(p.job)); }
+        try { await ondisk.recordOnDisk(dir, { job: p.job, savedName: p.savedAs, fileKey: p.e.fileKey, version: p.e.version, md5: p.e.md5, source: 'delivery', year: p.b.doc.schoolYear }); } catch { log('ONDISK_FAILED', jobIndex(p.job)); }
         if (rec) {
           try { if (await copy.forgetRestored(dir, p.job, p.savedAs)) log('RESTORE_ENDED', jobIndex(p.job)); } catch { log('RESTORE_RECORD_FAILED', jobIndex(p.job)); }
         }

@@ -59,14 +59,14 @@ function world({ boards = ['BD0001'], writer = fakeWriter(), hooks = {}, exclusi
   s.jobs.logos.folder = logos;
   store.saveSettings(dir, s);
   const w = { base, root, dir, hype, logos, writer, now: NOW, log: memLog(), setup: { setupVersion: 1, root, boards, installationId: LEAF } };
-  w.list = (boardKey, listSequence, files, windows = []) => {
+  w.list = (boardKey, listSequence, files, windows = [], more = {}) => {
     for (const f of files) {
       const p = path.join(root, ...f.drivePath.split('/'));
       fs.mkdirSync(path.dirname(p), { recursive: true });
       fs.writeFileSync(p, f.text);
     }
     const doc = { contractVersion: 'piraiders-board-list/1', boardKey, boardName: 'East gym', schoolYear: '2026-2027', listSequence,
-      publishedAt: '2026-12-04T15:00:00-06:00', windows, files: files.map(({ text, ...e }) => e) };
+      publishedAt: '2026-12-04T15:00:00-06:00', windows, files: files.map(({ text, ...e }) => e), ...more };
     const p = path.join(root, 'PiRaiders Broadcast Exchange', 'To Boards', boardKey, 'list.json');
     fs.mkdirSync(path.dirname(p), { recursive: true });
     fs.writeFileSync(p, JSON.stringify(doc, null, 2));
@@ -574,9 +574,9 @@ test('pass: Previous is tidied inside the copy lock (the window\'s Restore chang
   const lock = createLock();
   const w = world({ exclusive: fn => lock(async () => { inLock = true; try { return await fn(); } finally { inLock = false; } }) });
   w.list('BD0001', 12, [entry({ text: 'version one' })]);
-  const real = copy.tidyPrevious, seen = [];
-  copy.tidyPrevious = (...a) => { seen.push(inLock); return real(...a); };
-  try { await w.pass.runOnce(); } finally { copy.tidyPrevious = real; }
+  const real = copy.setIndexYear, seen = [];
+  copy.setIndexYear = (...a) => { seen.push(inLock); return real(...a); };
+  try { await w.pass.runOnce(); } finally { copy.setIndexYear = real; }
   assert.deepEqual(seen, [true]);
 });
 
@@ -778,22 +778,62 @@ test('pass: a held file\'s next version is got ready beside it and goes in when 
   cleanLogs(w.log);
 });
 
-test('pass: a replaced version goes 30 days after its file leaves the list', async () => {
-  const w = world(), kept = () => copy.listPrevious(w.dir).then(v => v.versions.length);
+test('season: files stay after their games, a year on too; the rollover only offers them, and only ticked ones go', async () => {
+  const w = world();
+  const file = (n, o = {}) => { const e = entry({ text: 'video ' + n, fileKey: 'EF000' + n, name: n + '.mp4', drivePath: 'Hype Videos/' + n + '.mp4', ...o }); e.button.buttonKey = 'BB000' + n; return e; };
+  const all = async () => (await w.pass.oldFiles()).files.map(f => [f.savedName, f.last, !!f.replacedAtMs]);
+  w.list('BD0001', 12, [file(1, { text: 'v1' }), file(2), file(3)]);
+  await w.pass.runOnce();
+  w.now += HOUR;
+  w.list('BD0001', 13, [file(1, { text: 'v2 longer', version: 2 }), file(3)]);   // 1 replaced, 2 taken off
+  await w.pass.runOnce();
+  w.list('BD0001', 14, []);
+  for (let i = 0; i < 12; i++) { w.now += 30 * 24 * HOUR; await w.pass.runOnce(); }
+  assert.deepEqual([w.read('1.mp4'), w.read('2.mp4'), w.read('3.mp4')], ['v2 longer', 'video 2', 'video 3']);
+  w.list('BD0001', 15, []);
+  assert.equal((await w.pass.runOnce()).alert, undefined);
+  assert.deepEqual(await all(), [['1.mp4', false, false], ['2.mp4', false, false], ['3.mp4', false, false], ['1.mp4', false, true]]);
+  assert.equal(w.pass.lastSeason(), null);
+  // The rollover: 3 is still wanted, 4 is new.
+  w.now += HOUR;
+  w.list('BD0001', 16, [file(3), file(4)], [], { schoolYear: '2027-2028' });
+  assert.equal((await w.pass.runOnce()).alert, 'SEASON_OVER');
+  assert.equal((await w.pass.runOnce()).alert, undefined, 'said once');
+  assert.deepEqual(w.pass.lastSeason(), { files: 3, bytes: 18 });
+  assert.deepEqual(await all(), [['1.mp4', true, false], ['2.mp4', true, false], ['1.mp4', true, true]]);
+  assert.equal(fs.readdirSync(w.hype).length, 4, 'nothing went by itself');
+  // A file of the new season beside them, then his ticks.
+  w.now += HOUR;
+  w.list('BD0001', 17, [file(3)], [], { schoolYear: '2027-2028' });
+  await w.pass.runOnce();
+  const got = (await w.pass.oldFiles()).files;
+  assert.deepEqual(got.map(f => f.last), [true, true, true, false]);
+  const r = await w.pass.clearOut(got.filter(f => f.last).map(f => f.id));
+  assert.deepEqual([r.removed, r.bytes, r.kept, r.open], [3, 18, 0, 0]);
+  assert.equal(w.pass.lastSeason(), null);
+  assert.deepEqual(fs.readdirSync(w.hype).sort(), ['3.mp4', '4.mp4']);
+  assert.deepEqual((await copy.listPrevious(w.dir)).versions, []);
+  cleanLogs(w.log);
+});
+
+test('season: a machine that updates over a rollover knows last season from the year its Previous index kept', async () => {
+  const w = world();
   w.list('BD0001', 12, [entry({ text: 'v1' })]);
   await w.pass.runOnce();
   w.list('BD0001', 13, [entry({ text: 'v2', version: 2 })]);
   await w.pass.runOnce();
-  w.list('BD0001', 14, []);
+  fs.unlinkSync(path.join(w.dir, 'season.json'));
+  const od = path.join(w.dir, 'ondisk.json'), v = JSON.parse(fs.readFileSync(od, 'utf8'));
+  for (const r of v.records) delete r.year;
+  fs.writeFileSync(od, JSON.stringify(v));
+  w.now += HOUR;
+  w.list('BD0001', 14, [], [], { schoolYear: '2027-2028' });
   await w.pass.runOnce();
-  assert.equal(await kept(), 1);
-  w.now += 29 * 24 * HOUR;
+  assert.deepEqual((await w.pass.oldFiles()).files.map(f => f.last), [true, true]);
+  fs.writeFileSync(path.join(w.dir, 'season.json'), '{"seasonVersion":1}');
   await w.pass.runOnce();
-  assert.equal(await kept(), 1);
-  w.now += 25 * HOUR;
-  await w.pass.runOnce();
-  assert.equal(await kept(), 0);
-  assert.equal(w.read('hype-opening.mp4'), 'v2', 'the file itself is his to clear out');
+  assert.deepEqual((await w.pass.oldFiles()).files.map(f => f.last), [false, false], 'a damaged record says nothing is from last season');
+  assert.equal(w.read('hype-opening.mp4'), 'v2');
 });
 
 test('clear out: only the courier\'s own old deliveries are offered, and only the ticked ones go', async () => {
@@ -1176,24 +1216,25 @@ test('pass: Pause pressed while a pass is copying stops it before the next file 
   assert.equal(r.waiting, 1);
 });
 
-test('pass: Previous is not tidied while he has paused the machine; once resumed it is', async () => {
+test('season: a paused machine learns of a rollover only once it is resumed, and clears nothing either way', async () => {
   const pauseStore = require('../src/machine/pause.js');
+  const seasonFile = require('../src/machine/season.js').FILE;
   const w = world();
-  const windows = [game('EV0101', NOW - 2 * HOUR, NOW - HOUR)];
-  w.now = NOW - 3 * HOUR;
-  w.list('BD0001', 12, [entry({ text: 'version one', eventKeys: ['EV0101'] })], windows);
+  const saved = () => { try { return fs.readFileSync(path.join(w.dir, seasonFile), 'utf8'); } catch { return null; } };
+  w.list('BD0001', 12, [entry({ text: 'version one' })]);
   await w.pass.runOnce();
-  w.now = NOW - 2.5 * HOUR;
-  w.list('BD0001', 13, [entry({ text: 'version two', version: 2, eventKeys: ['EV0101'] })], windows);
+  w.list('BD0001', 13, [entry({ text: 'version two', version: 2 })]);
   await w.pass.runOnce();
-  assert.equal((await copy.listPrevious(w.dir)).versions.length, 1, 'version one kept until its game has ended');
-  w.now = NOW;
-  pauseStore.savePause(w.dir, NOW + HOUR);
+  const before = saved();
+  assert.notEqual(before, null);
+  w.list('BD0001', 14, [], [], { schoolYear: '2027-2028' });
+  pauseStore.savePause(w.dir, w.now + HOUR);
   await w.pass.runOnce();
-  assert.equal((await copy.listPrevious(w.dir)).versions.length, 1, 'paused: Previous left alone though its game has ended');
+  assert.equal(saved(), before, 'paused: nothing written');
   pauseStore.clearPause(w.dir);
   await w.pass.runOnce();
-  assert.equal((await copy.listPrevious(w.dir)).versions.length, 0, 'resumed: cleared');
+  assert.match(saved(), /2027-2028/);
+  assert.equal((await copy.listPrevious(w.dir)).versions.length, 1, 'the replaced version is still there');
 });
 
 test('pass (C-028): a list naming "<name>.courier-new" or ".courier-old" beside "<name>" copies nothing under that name and deletes nothing', async () => {

@@ -55,6 +55,7 @@ const pauseStore = require('./pause.js');
 const recentStore = require('./recent.js');
 const updateStore = require('./update.js');
 const { cleanup } = require('./cleanup.js');
+const seasons = require('./season.js');
 const { createLock } = require('./lock.js');
 const { createLists } = require('./pass_lists.js');
 const { createRestores } = require('./pass_restores.js');
@@ -143,13 +144,13 @@ function createPass({ dir, log = () => {}, now = () => Date.now(), loadSetup, lo
 
   function problemOnce(code) { if (code !== lastProblem && code) log(code); lastProblem = code; }
 
+  let season = null, lastSeason = null;   // season.json; { files, bytes } of last season he can clear out
   // Previous's index is shared with the window's Restore: changed only inside the copy lock.
   const settle = (setup, boards, himPaused, nowMs) => exclusive(async () => {
     await restores.retryPending();
     await restores.checkPause();
     if (himPaused) return;
-    for (const b of boards) { try { await copy.tidyPrevious(dir, b.doc, nowMs); } catch { log('PREVIOUS_TIDY_FAILED'); } }
-    if (boards.length === setup.boards.length) { try { await copy.tidyUnlisted(dir, boards.map(b => b.doc), nowMs); } catch { log('PREVIOUS_TIDY_FAILED'); } }
+    try { season = await seasons.noteSeason(dir, boards.map(b => b.doc), nowMs); } catch { log('SEASON_NOT_KNOWN'); }
   });
 
   // Every entry of every list with its job, its saved name and its first step (src/core/pass.js beforeRead), the most
@@ -318,6 +319,24 @@ function createPass({ dir, log = () => {}, now = () => Date.now(), loadSetup, lo
     if (!driveGone) checkedAtMs = now();
   }
 
+  // After a rollover: what last season left on this machine, for him to clear out (never by itself).
+  async function lookLastSeason(run) {
+    if (!season || !season.sinceMs) { lastSeason = null; return; }
+    if (run.cut || run.driveGone) return;
+    try {
+      const got = await clean.list();
+      if (!got.code) lastSeason = got.lastSeason.files ? got.lastSeason : null;
+    } catch { log('SEASON_NOT_KNOWN'); }
+  }
+  // Said in a pop-up once for each rollover.
+  async function tellLastSeason() {
+    if (!lastSeason || season.told) return null;
+    try { await seasons.noteTold(dir); } catch { return null; }
+    season = { ...season, told: true };
+    log('SEASON_OVER', lastSeason.files);
+    return 'SEASON_OVER';
+  }
+
   async function runOnce() {
     const nowMs = now();
     const { setup, problem: setupProblem } = getSetup();
@@ -351,13 +370,15 @@ function createPass({ dir, log = () => {}, now = () => Date.now(), loadSetup, lo
     if (w) await say(w.courierHeartbeat(decide.heartbeat({ boards: setup.boards, applied: lists.applied, states: run.states, waiting: run.waiting, free: run.free, paused: himPaused })));
     const news = await noteRecent(run.outcomes, nowMs, problem ? null : run.keep);
     if (!run.cut) noteTrouble(run, badLists);
+    await lookLastSeason(run);
     // Said once in a pop-up when Drive stays away (at sign-in it often starts a little after the courier).
     const alert = driveGone && !driveTold && nowMs - driveGoneMs >= PASS_MS - LIST_CHECK_MS ? 'DRIVE_GONE' : null;
     if (alert) driveTold = true;
+    const over = alert ? null : await tellLastSeason();
     const failedReports = answers.filter(a => !a || a.ok === false).length;
     if (failedReports) log('REPORT_FAILED', failedReports);
     log('PASS_DONE', run.counts.delivered, run.counts.failed, run.counts.waiting);
-    return { ran: true, ...run.counts, reportsFailed: failedReports, paused: himPaused, news, ...(alert ? { alert } : {}) };
+    return { ran: true, ...run.counts, reportsFailed: failedReports, paused: himPaused, news, ...(alert || over ? { alert: alert || over } : {}) };
   }
 
   // One pass at a time: asked again while one runs, one more pass follows it.
@@ -415,6 +436,7 @@ function createPass({ dir, log = () => {}, now = () => Date.now(), loadSetup, lo
   } });
   async function clearOut(ids) {
     const r = await exclusive(() => clean.remove(ids));
+    if (lastSeason && r.removed) { try { const got = await clean.list(); if (!got.code) lastSeason = got.lastSeason.files ? got.lastSeason : null; } catch { /* the next pass */ } }
     log('CLEARED_OUT', r.removed, r.open, r.kept);
     return r;
   }
@@ -432,7 +454,7 @@ function createPass({ dir, log = () => {}, now = () => Date.now(), loadSetup, lo
     notePending: restores.notePending, recordRestored: restores.recordRestored, dropPending: restores.dropPending,
     paused: restores.paused, checkPause: restores.checkPause, resetRestored,
     buttons: buttons.views, buttonsLive: buttons.live, buttonsProblem: buttons.problem, editButton: buttons.edit,
-    oldFiles: clean.list, clearOut, quietOff, quietFiles: () => quietFiles, seasonShort: () => seasonShort,
+    oldFiles: clean.list, clearOut, quietOff, quietFiles: () => quietFiles, seasonShort: () => seasonShort, lastSeason: () => lastSeason,
     trouble: () => trouble, checkedAtMs: () => checkedAtMs,
     recent: async () => (recentState = await recentStore.loadRecent(dir)),
     lastDeliveryMs: () => (recentState ? recentRule.lastDeliveryMs(recentState) : null),

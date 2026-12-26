@@ -1,7 +1,7 @@
 'use strict';
 // C-005: the safe copy (hard rule 2). Temp file in the same folder, size and checksum checked, swap, the old version
 // kept in Previous, an open file never touched, free space first, a crash at any step leaves the real file whole,
-// Restore a previous version…, and Previous cleared after the next event using the file or at the rollover.
+// Restore a previous version…, and the kept versions, which stay until they are cleared out.
 const test = require('node:test'), assert = require('node:assert/strict');
 const fs = require('fs'), os = require('os'), path = require('path'), crypto = require('crypto');
 const plan = require('../src/core/copy.js');
@@ -65,32 +65,6 @@ test('copy plan: a damaged index never points a delete outside Previous', () => 
   assert.equal(plan.checkIndex(idx({ ...rec, extra: 1 })), null);
   assert.equal(plan.checkIndex({ ...idx(rec), nextId: 1 }), null);
 });
-
-test('copy plan: a kept version is dated by the first game using it that ends after it was kept', () => {
-  const rec = id => ({ id, job: 'hype_videos', rel: `hype_videos/2026-12-04/f${id}.mp4`, savedName: 'f.mp4', fileKey: 'EF0012',
-    version: null, size: 1, md5: 'a'.repeat(32), sha256: null, keptAtMs: NOW, clearAfterMs: null });
-  const list = { schoolYear: '2026-2027', windows: [
-    { eventKey: 'EV0100', start: '2026-12-04T13:00:00-06:00', end: '2026-12-04T14:00:00-06:00' },    // over before it was kept
-    { eventKey: 'EV0101', start: '2026-12-04T15:00:00-06:00', end: '2026-12-04T17:00:00-06:00' },    // a game not using it
-    { eventKey: 'EV0102', start: '2026-12-04T18:00:00-06:00', end: '2026-12-04T21:30:00-06:00' },
-  ], files: [{ fileKey: 'EF0012', eventKeys: ['EV0100', 'EV0102'] }, { fileKey: 'EF0015', eventKeys: [] }] };
-  let idx = { ...plan.emptyIndex(), schoolYear: '2026-2027', nextId: 4,
-    records: [rec(1), { ...rec(2), fileKey: 'EF0015' }, { ...rec(3), fileKey: null }] };
-  idx = plan.datePrevious(idx, list);
-  const end = Date.parse('2026-12-04T21:30:00-06:00');
-  assert.deepEqual(idx.records.map(r => r.clearAfterMs), [end, null, null]);
-  assert.deepEqual(plan.previousToClear(idx, '2026-2027', end - 60e3).records, []);
-  assert.deepEqual(plan.previousToClear(idx, '2026-2027', end).records.map(r => r.id), [1]);
-  // Kept during the game (Send now): that game is the next event using it.
-  const during = plan.datePrevious({ ...idx, records: [{ ...rec(1), keptAtMs: end - HOUR }] }, list);
-  assert.equal(during.records[0].clearAfterMs, end);
-  // Decision H: another school year clears them all; the first list only records its year.
-  assert.equal(plan.previousToClear(idx, '2027-2028', NOW).all, true);
-  assert.equal(plan.previousToClear(idx, '2027-2028', NOW).records.length, 3);
-  assert.equal(plan.previousToClear({ ...idx, schoolYear: null }, '2027-2028', NOW).all, false);
-});
-
-// ---- the file work ----
 
 test('copy: a new file is copied, checked and given its exact name; no temp file is left', async () => {
   const t = setup(), bytes = Buffer.from('opening hype v1');
@@ -260,25 +234,6 @@ test('copy: Restore a previous version… puts it back by the same safe copy; th
   assert.equal((await run(copy.restore, { courierDir: t.courierDir, id: 1, folder: t.folder, nowMs: NOW, hooks: ROOM })).code, 'NOT_FOUND');
 });
 
-test('copy: Previous is cleared after the next game using the file, and wholly at the rollover', async () => {
-  const t = setup(), v1 = Buffer.from('v1'), v2 = Buffer.from('v2!'), l1 = Buffer.from('logo1'), l2 = Buffer.from('logo2!');
-  fs.writeFileSync(path.join(t.folder, 'h.mp4'), v1);
-  fs.writeFileSync(path.join(t.folder, 'ROW.png'), l1);
-  await run(copy.deliver, opts(t, 'h.mp4', t.src('h.mp4', v2), v2));
-  await run(copy.deliver, { ...opts(t, 'ROW.png', t.src('ROW.png', l2), l2), job: 'logos', fileKey: 'SC0007' });
-  const list = JSON.parse(fs.readFileSync(path.join(__dirname, '../docs/contract/fixtures/board-lists/01-valid/list.json'), 'utf8'));
-  const end = Date.parse(list.windows[0].end);
-  assert.deepEqual(await copy.tidyPrevious(t.courierDir, list, end - 1), { cleared: 0, problem: null });
-  assert.deepEqual(index(t).records.map(r => [r.fileKey, r.clearAfterMs]), [['EF0012', end], ['SC0007', null]]);
-  assert.deepEqual(await copy.tidyPrevious(t.courierDir, list, end), { cleared: 1, problem: null });
-  assert.deepEqual(listing(path.join(t.courierDir, 'Previous', 'hype_videos')), []);
-  assert.deepEqual(listing(path.join(t.courierDir, 'Previous', 'logos')), ['2026-12-04']);
-  assert.deepEqual(await copy.tidyPrevious(t.courierDir, { ...list, schoolYear: '2027-2028' }, end), { cleared: 1, problem: null });
-  assert.deepEqual(index(t).records, []);
-  assert.equal(index(t).schoolYear, '2027-2028');
-  assert.deepEqual(listing(path.join(t.courierDir, 'Previous', 'logos')), []);
-});
-
 test('copy: a damaged Previous index deletes nothing and is set aside on the next swap', async () => {
   const t = setup(), v1 = Buffer.from('v1'), v2 = Buffer.from('v2!');
   fs.mkdirSync(path.join(t.courierDir, 'Previous'));
@@ -287,7 +242,9 @@ test('copy: a damaged Previous index deletes nothing and is set aside on the nex
   fs.writeFileSync(path.join(t.courierDir, 'Previous', 'index.json'), JSON.stringify({ indexVersion: 1, schoolYear: null, nextId: 2,
     records: [{ id: 1, job: 'logos', rel: '../../not-ours.txt', savedName: 'x', fileKey: null, version: null, size: 4,
       md5: 'a'.repeat(32), sha256: null, keptAtMs: 0, clearAfterMs: 0 }] }));
-  assert.deepEqual(await copy.tidyPrevious(t.courierDir, { schoolYear: '2027-2028', windows: [], files: [] }, NOW), { cleared: 0, problem: 'PREVIOUS_INVALID' });
+  await copy.setIndexYear(t.courierDir, '2027-2028');
+  assert.deepEqual(await copy.keptVersions(t.courierDir), []);
+  assert.equal(await copy.dropKept(t.courierDir, { id: 1, rel: '../../not-ours.txt', md5: 'a'.repeat(32), keptAtMs: 0 }), false);
   assert.equal(fs.readFileSync(outside, 'utf8'), 'keep');
   fs.writeFileSync(path.join(t.folder, 'h.mp4'), v1);
   const r = await run(copy.deliver, opts(t, 'h.mp4', t.src('h.mp4', v2), v2));
@@ -298,53 +255,42 @@ test('copy: a damaged Previous index deletes nothing and is set aside on the nex
 
 // ---- C-017: the review of C-005 ----
 
-test('copy plan (C-017): only a valid, later school year is the rollover', () => {
-  const idx = { ...plan.emptyIndex(), schoolYear: '2026-2027' };
+test('season plan (C-017): only a valid, later school year is the rollover', () => {
+  const was = { schoolYear: '2026-2027', sinceMs: 0, told: false };
   for (const y of [undefined, null, '', '2027', '2027-28', ' 2027-2028', '2027-2028x', 2027, '2025-2026', '2026-2027'])
-    assert.equal(plan.previousToClear(idx, y, NOW).all, false, String(y));
-  assert.equal(plan.previousToClear(idx, '2027-2028', NOW).all, true);
-  assert.equal(plan.nextSchoolYear('2026-2027', undefined), '2026-2027');
-  assert.equal(plan.nextSchoolYear('2026-2027', '2025-2026'), '2026-2027');
-  assert.equal(plan.nextSchoolYear('2026-2027', '2027-2028'), '2027-2028');
-  assert.equal(plan.nextSchoolYear(null, '2026-2027'), '2026-2027');
-  assert.equal(plan.nextSchoolYear(null, 'junk'), null);
+    assert.deepEqual(plan.nextSeason(was, null, [y], NOW), was, String(y));
+  const rolled = plan.nextSeason({ ...was, told: true }, null, ['2026-2027', '2027-2028'], NOW);
+  assert.deepEqual(rolled, { schoolYear: '2027-2028', sinceMs: NOW, told: false });
+  assert.deepEqual(plan.nextSeason(rolled, null, ['2026-2027'], NOW + 1), rolled, 'one list still a year behind');
+  assert.deepEqual(plan.nextSeason(null, null, ['2026-2027'], NOW), { ...was }, 'the first list only gives its year');
+  assert.deepEqual(plan.nextSeason(null, '2026-2027', ['2027-2028'], NOW), { ...rolled }, 'the year an older courier kept');
+  assert.deepEqual(plan.nextSeason(null, null, [], NOW), { schoolYear: null, sinceMs: 0, told: false });
+  assert.deepEqual([null, '2026-2027', '2027-2028'].map(y => plan.fromLastSeason(rolled, y)), [true, true, false]);
+  assert.deepEqual([null, '2026-2027'].map(y => plan.fromLastSeason(was, y)), [false, false]);
+  assert.deepEqual([NOW - 1, NOW].map(t => plan.keptLastSeason(rolled, t)), [true, false]);
 });
 
-test('copy (C-017): a list with a missing or bad school year never wipes Previous', async () => {
+test('copy: a kept version goes only when it is dropped, and one that cannot be deleted keeps its record', async () => {
   const t = setup(), v1 = Buffer.from('v1'), v2 = Buffer.from('v2!'), v3 = Buffer.from('v3!!');
   fs.writeFileSync(path.join(t.folder, 'h.mp4'), v1);
   await run(copy.deliver, opts(t, 'h.mp4', t.src('h.mp4', v2), v2));
   await run(copy.deliver, opts(t, 'h.mp4', t.src('h3.mp4', v3), v3, { nowMs: NOW + 1 }));
-  assert.deepEqual(await copy.tidyPrevious(t.courierDir, { schoolYear: '2026-2027', files: [], windows: [] }, NOW), { cleared: 0, problem: null });
-  const day = path.join(t.courierDir, 'Previous', 'hype_videos', '2026-12-04');
-  for (const bad of [{}, { schoolYear: null }, { schoolYear: 'nonsense' }, { schoolYear: '2025-2026' }]) {
-    assert.deepEqual(await copy.tidyPrevious(t.courierDir, { ...bad, files: [], windows: [] }, NOW), { cleared: 0, problem: null }, JSON.stringify(bad));
-    assert.deepEqual(listing(day), ['h (2).mp4', 'h.mp4']);
-    assert.equal(index(t).records.length, 2);
-    assert.equal(index(t).schoolYear, '2026-2027');
-  }
-  const r = await run(copy.restore, { courierDir: t.courierDir, id: 1, folder: t.folder, nowMs: NOW + 2, hooks: ROOM });
-  assert.equal(r.code, 'RESTORED');
-  assert.deepEqual(fs.readFileSync(path.join(t.folder, 'h.mp4')), v1);
-});
-
-test('copy (C-017): a kept file that cannot be deleted keeps its record for the next pass', async () => {
-  const t = setup(), v1 = Buffer.from('v1'), v2 = Buffer.from('v2!');
-  fs.writeFileSync(path.join(t.folder, 'h.mp4'), v1);
-  await run(copy.deliver, opts(t, 'h.mp4', t.src('h.mp4', v2), v2));
-  const kept = path.join(t.courierDir, 'Previous', 'hype_videos', '2026-12-04', 'h.mp4');
-  const year = { schoolYear: '2026-2027', files: [], windows: [] };
-  await copy.tidyPrevious(t.courierDir, year, NOW);
-  // A folder in the kept file's place: unlink refuses it (EISDIR/EPERM), as Windows refuses a file in use.
-  fs.unlinkSync(kept); fs.mkdirSync(kept);
-  assert.deepEqual(await copy.tidyPrevious(t.courierDir, { ...year, schoolYear: '2027-2028' }, NOW), { cleared: 0, problem: null });
-  assert.deepEqual(index(t).records.map(r => r.id), [1]);
+  await copy.setIndexYear(t.courierDir, '2027-2028');
   assert.equal(index(t).schoolYear, '2027-2028');
-  fs.rmdirSync(kept); fs.writeFileSync(kept, v1);
-  // The year has moved on, so the record is cleared by its own date once it has one; the rollover's leftovers go now.
-  assert.deepEqual(await copy.tidyPrevious(t.courierDir, { ...year, schoolYear: '2027-2028' }, NOW), { cleared: 1, problem: null });
+  const [a, b] = await copy.keptVersions(t.courierDir);
+  assert.deepEqual([a.md5, b.md5], [md5(v1), md5(v2)]);
+  // A folder in the kept file's place: unlink refuses it (EISDIR/EPERM), as Windows refuses a file in use.
+  fs.unlinkSync(a.file); fs.mkdirSync(a.file);
+  assert.equal(await copy.dropKept(t.courierDir, a), false);
+  assert.deepEqual(index(t).records.map(r => r.id), [1, 2]);
+  assert.deepEqual((await copy.keptVersions(t.courierDir)).map(r => r.id), [2], 'only what is there is offered');
+  assert.equal(await copy.dropKept(t.courierDir, { ...b, keptAtMs: 5 }), false, 'another version under the same number');
+  assert.equal(await copy.dropKept(t.courierDir, b), true);
+  fs.rmdirSync(a.file); fs.writeFileSync(a.file, v1);
+  assert.equal(await copy.dropKept(t.courierDir, a), true);
   assert.deepEqual(index(t).records, []);
-  assert.equal(fs.existsSync(kept), false);
+  assert.deepEqual(listing(path.join(t.courierDir, 'Previous', 'hype_videos')), []);
+  assert.deepEqual(fs.readFileSync(path.join(t.folder, 'h.mp4')), v3);
 });
 
 test('copy plan (C-017): a saved name is a bare Windows file name', () => {
@@ -361,15 +307,6 @@ test('copy plan (C-028): a saved name ending in the courier\'s own temp or old s
     assert.equal(plan.safeName(n), false, n);
   for (const n of ['colours.json', 'x.courier-news', 'x.courier-new.png', 'courier-new', 'x.courier-older'])
     assert.equal(plan.safeName(n), true, n);
-});
-
-test('copy: a kept version whose file left every list goes after 30 days; one still listed waits for its event', async () => {
-  const rec = (id, fileKey) => ({ id, job: 'hype_videos', rel: `hype_videos/2026-12-04/${id}.mp4`, savedName: id + '.mp4', fileKey, version: 1, size: 1, md5: 'a'.repeat(32), sha256: null, keptAtMs: 1, clearAfterMs: null });
-  const index = { ...plan.emptyIndex(), nextId: 4, records: [rec(1, 'EF0001'), rec(2, 'EF0002'), rec(3, null)] };
-  const dated = plan.dateUnlisted(index, [{ files: [{ fileKey: 'EF0002' }] }, { files: [] }], 1000);
-  assert.deepEqual(dated.records.map(r => r.clearAfterMs), [1000 + 30 * 24 * 3600e3, null, null]);
-  assert.ok(plan.checkIndex(dated), 'an older courier still reads it');
-  assert.deepEqual(plan.dateUnlisted(dated, [{ files: [] }], 5000).records[0].clearAfterMs, dated.records[0].clearAfterMs, 'dated once');
 });
 
 test('copy: a player that repeats a video lets go for a moment; it is not swapped in that gap', async () => {
@@ -521,15 +458,6 @@ test('deliver: a virus scanner holding the new file for a moment does not fail t
   refuse = 2;
   assert.equal((await copy.deliver(o)).code, 'DELIVERED');
   assert.equal(fs.readFileSync(path.join(t.folder, 'hype.mp4'), 'utf8'), 'second one');
-});
-
-test('Previous: tidying writes its index only when something changed', async () => {
-  const t = setup(), list = { schoolYear: '2026-2027', windows: [], files: [] };
-  await copy.tidyPrevious(t.courierDir, list, NOW);
-  const f = path.join(t.courierDir, 'Previous', 'index.json');
-  fs.utimesSync(f, 1, 1);
-  await copy.tidyPrevious(t.courierDir, list, NOW + HOUR);
-  assert.equal(fs.statSync(f).mtimeMs, 1000);
 });
 
 test('hashes: a file that changes while it is read is not remembered', async t => {
