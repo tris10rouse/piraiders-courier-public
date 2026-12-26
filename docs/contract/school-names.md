@@ -16,7 +16,8 @@ Schema: `school-names.schema.json` (`piraiders-board-schools/1`).
   when it is not set. A school with no name is left out, never given its code as a name. At most 200 schools.
 - **H2. Which lists.** Only a list that carries every school's logo for an Engine, and for the same schools.
 - **H3. Its entry.** A `data` entry with `fileKey` `<boardKey>-SCHOOLS`, tags `colours` and `schools`, saved as
-  `schools.json`. The tag `colours` gives it to the job `school_colours`, so no job and no report changes. Its `version`
+  `schools-<boardKey>.json`: one PC may read several lists into one folder, and two different files under one saved name are
+  both refused (L10). The tag `colours` gives it to the job `school_colours`, so no job and no report changes. Its `version`
   goes up whenever its bytes change.
 - **H4. Reading.** The Engine takes names and mascots from this file before any other place. A code and a logo's file name are never shown as a
   school's name: with no name here or in a game's graphics, the Engine says that the school has no name.
