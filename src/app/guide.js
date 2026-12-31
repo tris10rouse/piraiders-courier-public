@@ -16,7 +16,7 @@ function setupGuide({ dir, log = () => {}, store, now = () => Date.now(), platfo
   let isValid = valid || null;
   const validator = () => { if (!isValid) isValid = machine.makeListValidator(); return isValid; };
   const checkRoot = rootOk || (r => guided.rootOk(r, platform));
-  let pairing = false;
+  let pairing = false, choosing = false;   // choosing: the list didn't know his code, so the folder is his to choose
 
   async function screen() {
     const { settings, problem } = store.load();
@@ -25,7 +25,7 @@ function setupGuide({ dir, log = () => {}, store, now = () => Date.now(), platfo
     const ok = !!plan.root && checkRoot(plan.root);
     let found = [], leaves = [];
     if (ok) { try { found = await guided.findBoards(plan.root, { valid: validator(), read }); } catch { found = []; } }
-    if (ok) { try { if (!await guided.readPaired(plan.root)) leaves = await guided.findLeaves(plan.root, plan.installationId); } catch { leaves = []; } }
+    if (ok) { try { if (choosing || !await guided.readPaired(plan.root)) leaves = await guided.findLeaves(plan.root, plan.installationId); } catch { leaves = []; } }
     return rule.setupScreen({ settings, settingsProblem: problem, states, draft: plan, done, found, rootOk: ok, paired: guided.pairedKey(dir),
       leaves, nowMs: now(), setupProblem: setupProblem || null, platform });
   }
@@ -86,6 +86,7 @@ function setupGuide({ dir, log = () => {}, store, now = () => Date.now(), platfo
           return got;
         });
       } catch { r = { ok: false, code: 'INTERNAL_ERROR' }; }
+      choosing = r.code === 'SEVERAL_LEAVES' || r.code === 'CHOICE_GONE';
       log(r.ok ? 'PAIRED' : 'PAIR_REFUSED');
       if (r.ok) { try { onPaired(); } catch { /* the next pass reads the new key */ } }
       return answer(r.ok, r.code, r.ok ? 'Paired. ' + rule.pairWords('PAIRED') : rule.pairWords(r.code));

@@ -685,6 +685,10 @@ test('the code says which machine it is for: no choosing between folders, and it
     const r = await win.post('setup/pair', { keyId: '', code: oneCode(codeOf(key), 1) });
     assert.equal(r.ok, true, JSON.stringify(r));
     assert.deepEqual([guided.loadDraft(w.dir).installationId, guided.loadDraft(w.dir).boards], [LEAF3, ['BD0002']]);
+    // A code the list doesn't know yet, with two fresh folders: then there is something to choose.
+    guided.saveDraft(w.dir, { draftVersion: 1, root: w.root, boards: ['BD0002'], installationId: null }); w.leaf(LEAF2, false);
+    const several = await win.post('setup/pair', { keyId: '', code: oneCode(codeOf(crypto.randomBytes(32)), 1) });
+    assert.deepEqual([several.code, several.screen.leaves.length], ['SEVERAL_LEAVES', 2]);
     // The wrong code typed first, then the right one: still in the steps, so it moves to that one's folder.
     assert.equal((await win.post('setup/pair', { keyId: '', code: oneCode(codeOf(other), 1) })).ok, true);
     assert.deepEqual([guided.loadDraft(w.dir).installationId, guided.loadDraft(w.dir).boards], [LEAF, ['BD0002']], 'what he ticked stays');
@@ -725,5 +729,5 @@ test('a list that is damaged, unknown or missing is no list', () => {
   const good = { contractVersion: 'piraiders-paired/1', systems: [{ installationId: LEAF, boardKey: 'BD0001', name: 'A', kind: 'x', keyId: 'k1', check: 'a'.repeat(64) }] };
   assert.equal(parsePaired(JSON.stringify(good)).length, 1);
   const bad = f => { const v = structuredClone(good); f(v); return JSON.stringify(v); };
-  for (const t of ['', '{', 'null', bad(v => { v.contractVersion = 'piraiders-paired/2'; }), bad(v => { v.systems[0].check = 'x'; }), bad(v => { v.systems[0].installationId = '../up'; }), bad(v => { v.systems.push(v.systems[0]); }), bad(v => { v.systems = {}; })]) assert.equal(parsePaired(t), null, t);
+  for (const t of ['', '{', 'null', bad(v => { v.contractVersion = 'piraiders-paired/2'; }), bad(v => { v.systems[0].check = 'x'; }), bad(v => { v.systems[0].installationId = '../up'; }), bad(v => { v.systems.push(v.systems[0]); }), bad(v => { v.systems = {}; }), bad(v => { v.systems[0].check = [v.systems[0].check]; })]) assert.equal(parsePaired(t), null, t);
 });

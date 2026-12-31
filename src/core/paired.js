@@ -8,8 +8,9 @@ const { BOARD_KEY_RE } = require('./boardlist.js');
 const VERSION = 'piraiders-paired/1', MAX_BYTES = 256 * 1024, MAX_SYSTEMS = 200;
 const UUID_V4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 
-const valid = s => !!s && typeof s === 'object' && !Array.isArray(s) && UUID_V4.test(s.installationId) && BOARD_KEY_RE.test(s.boardKey) &&
-  typeof s.name === 'string' && /^k[0-9]{1,4}$/.test(s.keyId) && /^[0-9a-f]{64}$/.test(s.check);
+const valid = s => !!s && typeof s === 'object' && !Array.isArray(s) &&
+  ['installationId', 'boardKey', 'name', 'keyId', 'check'].every(k => typeof s[k] === 'string') && UUID_V4.test(s.installationId) && BOARD_KEY_RE.test(s.boardKey) &&
+  /^k[0-9]{1,4}$/.test(s.keyId) && /^[0-9a-f]{64}$/.test(s.check);
 
 /** The file's text → [{ installationId, boardKey, keyId, check }], or null. */
 function parsePaired(text) {
