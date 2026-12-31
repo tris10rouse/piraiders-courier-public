@@ -1,7 +1,7 @@
 @echo off
 rem PiRaiders Courier: stop it, remove its Startup shortcut, then remove this whole folder (its settings, logs and
 rem kept previous versions with it). Nothing outside this folder and that one shortcut is touched.
-setlocal
+rem No setlocal: its end would go back to the folder a double-click starts in, this one, and Windows then keeps it.
 "%~dp0program\node\node.exe" "%~dp0program\app\packaging\uninstall.js"
 if errorlevel 1 goto refused
 set "HERE=%~dp0"
