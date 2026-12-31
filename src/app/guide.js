@@ -25,7 +25,7 @@ function setupGuide({ dir, log = () => {}, store, now = () => Date.now(), platfo
     const ok = !!plan.root && checkRoot(plan.root);
     let found = [], leaves = [];
     if (ok) { try { found = await guided.findBoards(plan.root, { valid: validator(), read }); } catch { found = []; } }
-    if (ok) { try { leaves = await guided.findLeaves(plan.root, plan.installationId); } catch { leaves = []; } }
+    if (ok) { try { if (!await guided.readPaired(plan.root)) leaves = await guided.findLeaves(plan.root, plan.installationId); } catch { leaves = []; } }
     return rule.setupScreen({ settings, settingsProblem: problem, states, draft: plan, done, found, rootOk: ok, paired: guided.pairedKey(dir),
       leaves, nowMs: now(), setupProblem: setupProblem || null, platform });
   }
@@ -74,15 +74,15 @@ function setupGuide({ dir, log = () => {}, store, now = () => Date.now(), platfo
     if (pairing) return answer(false, 'BUSY', rule.pairWords('BUSY'));
     pairing = true;
     try {
-      const { plan } = guided.currentPlan(dir, platform);
+      const { plan, done } = guided.currentPlan(dir, platform);
       let r;
       // One report writer at a time: the claim's heartbeat runs with no pass and the pass's writer closed (quiet:
       // the pass's withoutWriter), and the new installation id is saved before the next pass starts.
       const { settings } = store.load();
       try {
         r = await quiet(async () => {
-          const got = await guided.pair({ dir, root: plan.root && checkRoot(plan.root) ? plan.root : null, current: plan.installationId, chosen, keyId, code, keyStore, states: store.check(settings), ...(claim ? { claim } : {}) });
-          if (got.ok) guided.changePlan(dir, p => { p.installationId = got.installationId; }, platform);
+          const got = await guided.pair({ dir, root: plan.root && checkRoot(plan.root) ? plan.root : null, current: plan.installationId, done, chosen, keyId, code, keyStore, states: store.check(settings), ...(claim ? { claim } : {}) });
+          if (got.ok) guided.changePlan(dir, p => { p.installationId = got.installationId; if (got.boardKey && !p.boards.length) p.boards = [got.boardKey]; }, platform);
           return got;
         });
       } catch { r = { ok: false, code: 'INTERNAL_ERROR' }; }

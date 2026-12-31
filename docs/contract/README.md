@@ -13,6 +13,7 @@ consume as written and each amendment with its reason and source file.
 | The schools' names for an Engine `piraiders-board-schools/1` (contract 1.5; the Scheduler's copy is `docs/engine/courier/school-names.md`) | `school-names.md` (H1–H5) | `school-names.schema.json` |
 | Files stay on the machine for the season (contract 1.6; the same schema) | `season-files.md` (K1–K6) | `board-list.schema.json` |
 | The files marked to stay on the machine `piraiders-stay/1` (contract 1.7) | `stay.md` (Y1–Y6) | none: its members are in the text |
+| Which machine a pairing code is for `piraiders-paired/1` (`From Engine/paired.json`, Dec 30, 2026) | the Scheduler's `docs/engine/R-176-engine-contract.md` 8.2, "Which PC a code is for"; read by `src/core/paired.js` | none: its members are in the text |
 | Engine reports version 2 `piraiders-engine-report/2` | `report-2.md` (R1–R12 amended, D1–D6) | `report-2.schema.json` |
 | Engine reports version 3 `piraiders-engine-report/3` (contract 1.1, frozen) | `report-3.md` (`button_check` only; B1–B3) | `report-3.schema.json` |
 | Courier updates: release manifest `piraiders-courier-release/1` and the update note `piraiders-courier-update/1` (format 1, agreed (Dec 4, 2026); row C-037) | `updates.md` (U1-U6, M1-M5, N1-N8, I1-I7; its agreement is its § 7) | `release-manifest.schema.json`, `update-note.schema.json` |
