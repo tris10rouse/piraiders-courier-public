@@ -296,9 +296,9 @@ test('install: a failed update never leaves the courier stopped', { skip: WIN &&
 
 // cmd.exe with /s: the whole command line in one pair of quotes, so spaces, Unicode and `!` in paths survive.
 // Resolves on exit: the courier the installer starts is detached and must not keep this waiting.
-function runCmd(file, env) {
+function runCmd(file, env, cwd) {
   return new Promise(resolve => {
-    const child = cp.spawn('cmd.exe', ['/d', '/s', '/c', '""' + file + '""'], { env, windowsVerbatimArguments: true, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
+    const child = cp.spawn('cmd.exe', ['/d', '/s', '/c', '""' + file + '""'], { env, cwd, windowsVerbatimArguments: true, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
     let out = '';
     child.stdout.on('data', d => { out += d; });
     child.stderr.on('data', d => { out += d; });
@@ -336,7 +336,8 @@ test('Windows: Install.cmd, the Startup shortcut, restart after a kill, a second
   assert.equal(again.code, 0, again.out);
   assert.ok(await waitFor(async () => { const s = await instance.ask(dir, 'status'); return s && s.shows === 1 && s.watcherPid === s1.watcherPid; }), 'shown, not started twice');
 
-  const un = await runCmd(path.join(dir, 'Uninstall.cmd'), env);
+  // A double-click starts it in its own folder, which Windows won't remove while the script stands in it.
+  const un = await runCmd(path.join(dir, 'Uninstall.cmd'), env, dir);
   assert.match(un.out, /UNINSTALLED/);
   assert.ok(await waitFor(() => !fs.existsSync(dir), 20000), 'the courier folder is gone');
   assert.ok(!fs.existsSync(lnk), 'the shortcut is gone');
