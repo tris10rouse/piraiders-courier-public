@@ -8,7 +8,8 @@
 //                     machine finds its boards")
 //   pairing           the key (its number travels in the code) goes to the DPAPI key store
 //                     (src/machine/keystore.js) and nowhere else: never a file, a log, an answer or the draft. The installation id is the name of this machine's
-//                     folder in "From Engine" (report-2 E7; src/core/setup.js pickLeaf)
+//                     folder in "From Engine" (report-2 E7): the one the code was made for (src/core/paired.js), else a fresh one
+//                     (src/core/setup.js pickLeaf)
 //   practice run      every list read, each entry decided as a pass would, nothing copied or written
 // Codes and counts only leave here for the log; names, folders and sizes go only to his window.
 const fs = require('fs'), fsp = fs.promises, path = require('path');
@@ -25,6 +26,7 @@ const { decodePairingCode } = require('../../vendor/engine/exchange-report.cjs')
 const { readPairingCode } = require('../core/pairing-code.js');
 const { dpapiKeyStore } = require('./keystore.js');
 const { STATE_DIR } = require('./reports.js');
+const paired = require('../core/paired.js');
 
 const DRAFT = 'setup.draft.json';
 const MAX_DRAFT = 16384;
@@ -128,10 +130,40 @@ async function claimLeaf({ dir, root, installationId, keyStore, states }) {
   } catch { return false; } finally { try { await writer.close(); } catch { /* closed */ } }
 }
 
+// The Scheduler's list of paired machines, read whole; null when it isn't there or doesn't read.
+async function readPaired(root) {
+  if (!root) return null;
+  const file = path.join(exchange(root), 'From Engine', paired.FILE);
+  try {
+    const st = await fsp.lstat(file);
+    return st.isFile() && st.size <= paired.MAX_BYTES ? paired.parsePaired(await fsp.readFile(file, 'utf8')) : null;
+  } catch { return null; }
+}
+// The fresh folders a code the list doesn't know can be for: never one the list already names, which has a code of its own
+// (taken by the wrong machine otherwise, while the list is behind).
+async function openLeaves(root, current, systems) {
+  const listed = new Set((systems || []).map(s => s.installationId));
+  return (await findLeaves(root, current)).filter(l => l.name === current || !listed.has(l.name));
+}
+// The folder a code belongs in. The list says it: its own folder, also one with reports in it (this machine was set up
+// again), and never another machine's while this one is still paired as itself. Without that list, or with a code it doesn't
+// know yet: pickLeaf, as before. done: this machine is set up (setup.json), not going through the steps.
+async function leafFor({ root, current, chosen, keyId, secret, done }) {
+  const systems = await readPaired(root), made = paired.systemOfCode(systems, { keyId, secret });
+  if (!made) {
+    const leaf = rule.pickLeaf(await openLeaves(root, current, systems), current, chosen), own = leaf.ok && (systems || []).find(s => s.installationId === leaf.installationId);
+    // A code from before Pair again…: the list has a newer key number for this folder.
+    return own && Number(keyId.slice(1)) < Number(own.keyId.slice(1)) ? { ok: false, code: 'REPORT_PAIRING_CODE_INVALID' } : leaf;
+  }
+  if (done && current && made.installationId !== current && systems.some(s => s.installationId === current)) return { ok: false, code: 'CODE_OTHER' };
+  if (!isDir(path.join(exchange(root), 'From Engine', made.installationId))) return { ok: false, code: 'NO_LEAF' };
+  return { ok: true, installationId: made.installationId, boardKey: made.boardKey };
+}
+
 // Pairing. code is his typing, and keyId too with a code from an older Scheduler (otherwise empty). The code is
 // decoded to the 32 key bytes, which go only to the key store (wiped from memory after). chosen: the folder he chose when several are fresh. Answers { ok, code, keyId?,
 // installationId? }: never the code or the key.
-async function pair({ dir, root, current, chosen = null, keyId = '', code, keyStore, states, claim = claimLeaf }) {
+async function pair({ dir, root, current, done = false, chosen = null, keyId = '', code, keyStore, states, claim = claimLeaf }) {
   const typedId = typeof keyId === 'string' && keyId.trim() ? keyId.trim().toLowerCase() : null;
   const got = readPairingCode(code, typedId && rule.KEY_ID.test(typedId) ? typedId : null);
   if (!got.ok) return { ok: false, code: got.code === 'REPORT_PAIRING_KEY_NEEDED' && typedId ? 'BAD_KEY_NUMBER' : got.code };
@@ -140,7 +172,7 @@ async function pair({ dir, root, current, chosen = null, keyId = '', code, keySt
   try {
     if (!root || !rootOk(root)) return { ok: false, code: 'NO_ROOT' };
     if (chosen !== null && (typeof chosen !== 'string' || !rule.UUID_V4.test(chosen))) return { ok: false, code: 'CHOICE_GONE' };
-    const leaf = rule.pickLeaf(await findLeaves(root, current), current, chosen);
+    const leaf = await leafFor({ root, current, chosen, keyId: id, secret, done });
     if (!leaf.ok) return leaf;
     const stateDir = path.join(dir, STATE_DIR);
     fs.mkdirSync(stateDir, { recursive: true });
@@ -149,7 +181,7 @@ async function pair({ dir, root, current, chosen = null, keyId = '', code, keySt
       return { ok: false, code: e && (e.code === 'KEY_STORE_UNAVAILABLE' || e.code === 'KEY_STORE_FAILED') ? e.code : 'KEY_STORE_FAILED' };
     }
     if (!(await claim({ dir, root, installationId: leaf.installationId, keyStore: keys, states }))) return { ok: false, code: 'CLAIM_FAILED' };
-    return { ok: true, code: 'PAIRED', keyId: id, installationId: leaf.installationId };
+    return { ok: true, code: 'PAIRED', keyId: id, installationId: leaf.installationId, boardKey: leaf.boardKey || null };
   } finally { secret.fill(0); }
 }
 
@@ -253,4 +285,4 @@ async function practice({ dir, plan, settings, states, valid, nowMs, read = mach
   return { items, drives: drives.map(d => ({ jobs: d.jobs, freeBytes: d.freeBytes })), folders };
 }
 
-module.exports = { loadDraft, saveDraft, currentPlan, changePlan, rootOk, findBoards, findLeaves, claimLeaf, pair, pairedKey, start, practice, DRAFT };
+module.exports = { loadDraft, saveDraft, currentPlan, changePlan, rootOk, findBoards, findLeaves, openLeaves, readPaired, claimLeaf, pair, pairedKey, start, practice, DRAFT };

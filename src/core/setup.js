@@ -81,6 +81,7 @@ const PAIR_WORDS = Object.freeze({
   NO_ROOT: 'Choose the PiRaiders folder first (step 1).',
   REPORT_PAIRING_KEY_NEEDED: 'This code is from an older Scheduler. Type the key number shown with it too, like k1.',
   NO_LEAF: 'The Scheduler’s folder for this machine isn’t here yet. Press Pair… on this machine’s row in the Scheduler, wait a minute for Google Drive, then try again.',
+  CODE_OTHER: 'That code is for another machine. Use the one the Scheduler’s Pair… window shows for this machine’s own row.',
   SEVERAL_LEAVES: 'More than one machine is waiting to be paired. Choose the one made when you pressed Pair… for this machine (the Scheduler’s Pair… window shows the same time), then try again.',
   CHOICE_GONE: 'That one has just been paired by another machine. Look at the list again and choose.',
   CLAIM_FAILED: 'The courier couldn’t write to this machine’s folder in Google Drive, so it isn’t paired. Check that Google Drive is running, then try again.',

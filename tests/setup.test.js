@@ -666,3 +666,70 @@ test('guided setup: no pairing refusal names a button the window isn\'t showing'
   assert.deepEqual(buttonsNamedIn('Press Pair… on this machine’s row. It isn’t paired. Paired. Already pairing.', first, again), []);
   assert.deepEqual(buttonsNamedIn('Press Pair.', 'Pair', 'Pair'), [], 'a name both states show may be used');
 });
+
+// The Scheduler's From Engine/paired.json (contract 8.2, "Which PC a code is for"): the code says its folder.
+function pairedList(w, systems) {
+  const V = 'piraiders-paired/1', dir = path.join(w.root, 'PiRaiders Broadcast Exchange', 'From Engine');
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, 'paired.json'), JSON.stringify({ contractVersion: V, systems: systems.map(({ installationId, boardKey, keyId = 'k1', key }) => ({ installationId, boardKey, name: 'Made up ' + boardKey, kind: 'Daktronics Playback', keyId,
+    check: crypto.createHmac('sha256', key).update(V + ':' + installationId + ':' + keyId).digest('hex') })) }));
+}
+const LEAF4 = '8d9e0f1a-2b3c-4d4e-9f5a-6b7c8d9e0f1a';
+test('the code says which machine it is for: no choosing between folders, and its playback system is ticked', async () => {
+  const w = machineWorld(), key = crypto.randomBytes(32), other = crypto.randomBytes(32);
+  w.list('BD0001', 'East gym', [entry({ text: 'hype' })]); w.leaf(LEAF, false); w.leaf(LEAF3, false);
+  pairedList(w, [{ installationId: LEAF, boardKey: 'BD0001', key: other }, { installationId: LEAF3, boardKey: 'BD0002', key }]);
+  guided.saveDraft(w.dir, { draftVersion: 1, root: w.root, boards: [], installationId: null });
+  const win = await openWindow(w);
+  try {
+    assert.deepEqual((await win.get('setup')).screen.leaves, [], 'nothing to choose');
+    const r = await win.post('setup/pair', { keyId: '', code: oneCode(codeOf(key), 1) });
+    assert.equal(r.ok, true, JSON.stringify(r));
+    assert.deepEqual([guided.loadDraft(w.dir).installationId, guided.loadDraft(w.dir).boards], [LEAF3, ['BD0002']]);
+    // A code the list doesn't know yet, with two fresh folders: then there is something to choose.
+    guided.saveDraft(w.dir, { draftVersion: 1, root: w.root, boards: ['BD0002'], installationId: null }); w.leaf(LEAF2, false); w.leaf(LEAF4, false);
+    const several = await win.post('setup/pair', { keyId: '', code: oneCode(codeOf(crypto.randomBytes(32)), 1) });
+    assert.deepEqual([several.code, several.screen.leaves.length], ['SEVERAL_LEAVES', 2]);
+    // The wrong code typed first, then the right one: still in the steps, so it moves to that one's folder.
+    assert.equal((await win.post('setup/pair', { keyId: '', code: oneCode(codeOf(other), 1) })).ok, true);
+    assert.deepEqual([guided.loadDraft(w.dir).installationId, guided.loadDraft(w.dir).boards], [LEAF, ['BD0002']], 'what he ticked stays');
+  } finally { await win.close(); }
+});
+test('a machine set up again after Pair again… takes its kept folder, reports and all, and writes on after them', async () => {
+  const w = machineWorld(), key = crypto.randomBytes(32);
+  w.list('BD0001', 'East gym', [entry({ text: 'hype' })]); w.leaf(LEAF, false);
+  const first = path.join(w.base, 'first'), again = path.join(w.base, 'again');
+  const pair = (dir, k, keyId, extra = {}) => guided.pair({ dir, root: w.root, current: null, keyId: '', code: oneCode(codeOf(k), +keyId.slice(1)), keyStore: memKeyStore(), states: [], ...extra });
+  pairedList(w, []);
+  assert.equal((await pair(first, crypto.randomBytes(32), 'k1')).installationId, LEAF, 'a code the list does not know yet: the fresh folder, as before');
+  w.leaf(LEAF3, false); pairedList(w, [{ installationId: LEAF, boardKey: 'BD0001', key: crypto.randomBytes(32) }, { installationId: LEAF3, boardKey: 'BD0002', key: crypto.randomBytes(32) }]);
+  const reports = path.join(w.root, 'PiRaiders Broadcast Exchange', 'From Engine', LEAF, 'reports'), before = fs.readdirSync(reports);
+  assert.equal(before.length, 1);
+  assert.deepEqual(await pair(again, key, 'k2'), { ok: false, code: 'NO_LEAF' }, 'the list is behind: never the fresh folder of another machine');
+  pairedList(w, [{ installationId: LEAF, boardKey: 'BD0001', keyId: 'k2', key }]);
+  const r = await pair(again, key, 'k2');
+  assert.deepEqual([r.ok, r.installationId, r.boardKey], [true, LEAF, 'BD0001'], JSON.stringify(r));
+  const after = fs.readdirSync(reports).filter(n => !before.includes(n));
+  assert.equal(after.length, 1); assert.ok(after[0] > before[0], 'numbered after the ones there');
+});
+test('a machine that is set up refuses another machine\'s code, unless the Scheduler no longer has this one', async () => {
+  const w = machineWorld(), mine = crypto.randomBytes(32), key = crypto.randomBytes(32), kept = memKeyStore();
+  w.list('BD0001', 'East gym', [entry({ text: 'hype' })]); w.leaf(LEAF, true); w.leaf(LEAF3, false);
+  const pair = () => guided.pair({ dir: w.dir, root: w.root, current: LEAF, done: true, keyId: '', code: oneCode(codeOf(key), 1), keyStore: kept, states: [] });
+  pairedList(w, [{ installationId: LEAF, boardKey: 'BD0001', key: mine }, { installationId: LEAF3, boardKey: 'BD0002', key }]);
+  assert.deepEqual(await pair(), { ok: false, code: 'CODE_OTHER' }); assert.equal(kept.kept.length, 0);
+  assert.match(rule.pairWords('CODE_OTHER'), /another machine/);
+  pairedList(w, [{ installationId: LEAF, boardKey: 'BD0001', keyId: 'k2', key: mine }]);
+  assert.deepEqual(await pair(), { ok: false, code: 'REPORT_PAIRING_CODE_INVALID' }, 'a code from before Pair again…'); assert.equal(kept.kept.length, 0);
+  pairedList(w, [{ installationId: LEAF3, boardKey: 'BD0002', key }]);
+  assert.equal((await pair()).installationId, LEAF3);
+  pairedList(w, [{ installationId: LEAF2, boardKey: 'BD0002', key }]);
+  assert.deepEqual(await pair(), { ok: false, code: 'NO_LEAF' }, 'its folder has not come through Drive yet');
+});
+test('a list that is damaged, unknown or missing is no list', () => {
+  const { parsePaired } = require('../src/core/paired.js');
+  const good = { contractVersion: 'piraiders-paired/1', systems: [{ installationId: LEAF, boardKey: 'BD0001', name: 'A', kind: 'x', keyId: 'k1', check: 'a'.repeat(64) }] };
+  assert.equal(parsePaired(JSON.stringify(good)).length, 1);
+  const bad = f => { const v = structuredClone(good); f(v); return JSON.stringify(v); };
+  for (const t of ['', '{', 'null', bad(v => { v.contractVersion = 'piraiders-paired/2'; }), bad(v => { v.systems[0].check = 'x'; }), bad(v => { v.systems[0].installationId = '../up'; }), bad(v => { v.systems.push(v.systems[0]); }), bad(v => { v.systems = {}; }), bad(v => { v.systems[0].check = [v.systems[0].check]; })]) assert.equal(parsePaired(t), null, t);
+});
