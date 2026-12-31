@@ -139,15 +139,15 @@ async function readPaired(root) {
     return st.isFile() && st.size <= paired.MAX_BYTES ? paired.parsePaired(await fsp.readFile(file, 'utf8')) : null;
   } catch { return null; }
 }
-// The folder a code belongs in. The list says it: its own folder, also one with reports in it (this machine was set up
-// again), and never another machine's while this one is still paired as itself. Without that list, or with a code it doesn't
-// know yet: pickLeaf, as before. done: this machine is set up (setup.json), not going through the steps.
 // The fresh folders a code the list doesn't know can be for: never one the list already names, which has a code of its own
 // (taken by the wrong machine otherwise, while the list is behind).
 async function openLeaves(root, current, systems) {
   const listed = new Set((systems || []).map(s => s.installationId));
   return (await findLeaves(root, current)).filter(l => l.name === current || !listed.has(l.name));
 }
+// The folder a code belongs in. The list says it: its own folder, also one with reports in it (this machine was set up
+// again), and never another machine's while this one is still paired as itself. Without that list, or with a code it doesn't
+// know yet: pickLeaf, as before. done: this machine is set up (setup.json), not going through the steps.
 async function leafFor({ root, current, chosen, keyId, secret, done }) {
   const systems = await readPaired(root), made = paired.systemOfCode(systems, { keyId, secret });
   if (!made) {
