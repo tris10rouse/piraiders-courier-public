@@ -674,6 +674,7 @@ function pairedList(w, systems) {
   fs.writeFileSync(path.join(dir, 'paired.json'), JSON.stringify({ contractVersion: V, systems: systems.map(({ installationId, boardKey, keyId = 'k1', key }) => ({ installationId, boardKey, name: 'Made up ' + boardKey, kind: 'Daktronics Playback', keyId,
     check: crypto.createHmac('sha256', key).update(V + ':' + installationId + ':' + keyId).digest('hex') })) }));
 }
+const LEAF4 = '8d9e0f1a-2b3c-4d4e-9f5a-6b7c8d9e0f1a';
 test('the code says which machine it is for: no choosing between folders, and its playback system is ticked', async () => {
   const w = machineWorld(), key = crypto.randomBytes(32), other = crypto.randomBytes(32);
   w.list('BD0001', 'East gym', [entry({ text: 'hype' })]); w.leaf(LEAF, false); w.leaf(LEAF3, false);
@@ -686,7 +687,7 @@ test('the code says which machine it is for: no choosing between folders, and it
     assert.equal(r.ok, true, JSON.stringify(r));
     assert.deepEqual([guided.loadDraft(w.dir).installationId, guided.loadDraft(w.dir).boards], [LEAF3, ['BD0002']]);
     // A code the list doesn't know yet, with two fresh folders: then there is something to choose.
-    guided.saveDraft(w.dir, { draftVersion: 1, root: w.root, boards: ['BD0002'], installationId: null }); w.leaf(LEAF2, false);
+    guided.saveDraft(w.dir, { draftVersion: 1, root: w.root, boards: ['BD0002'], installationId: null }); w.leaf(LEAF2, false); w.leaf(LEAF4, false);
     const several = await win.post('setup/pair', { keyId: '', code: oneCode(codeOf(crypto.randomBytes(32)), 1) });
     assert.deepEqual([several.code, several.screen.leaves.length], ['SEVERAL_LEAVES', 2]);
     // The wrong code typed first, then the right one: still in the steps, so it moves to that one's folder.
@@ -699,11 +700,12 @@ test('a machine set up again after Pair again… takes its kept folder, reports 
   w.list('BD0001', 'East gym', [entry({ text: 'hype' })]); w.leaf(LEAF, false);
   const first = path.join(w.base, 'first'), again = path.join(w.base, 'again');
   const pair = (dir, k, keyId, extra = {}) => guided.pair({ dir, root: w.root, current: null, keyId: '', code: oneCode(codeOf(k), +keyId.slice(1)), keyStore: memKeyStore(), states: [], ...extra });
-  pairedList(w, [{ installationId: LEAF, boardKey: 'BD0001', key: crypto.randomBytes(32) }]);
+  pairedList(w, []);
   assert.equal((await pair(first, crypto.randomBytes(32), 'k1')).installationId, LEAF, 'a code the list does not know yet: the fresh folder, as before');
+  w.leaf(LEAF3, false); pairedList(w, [{ installationId: LEAF, boardKey: 'BD0001', key: crypto.randomBytes(32) }, { installationId: LEAF3, boardKey: 'BD0002', key: crypto.randomBytes(32) }]);
   const reports = path.join(w.root, 'PiRaiders Broadcast Exchange', 'From Engine', LEAF, 'reports'), before = fs.readdirSync(reports);
   assert.equal(before.length, 1);
-  assert.deepEqual(await pair(again, key, 'k2'), { ok: false, code: 'NO_LEAF' }, 'without the entry');
+  assert.deepEqual(await pair(again, key, 'k2'), { ok: false, code: 'NO_LEAF' }, 'the list is behind: never the fresh folder of another machine');
   pairedList(w, [{ installationId: LEAF, boardKey: 'BD0001', keyId: 'k2', key }]);
   const r = await pair(again, key, 'k2');
   assert.deepEqual([r.ok, r.installationId, r.boardKey], [true, LEAF, 'BD0001'], JSON.stringify(r));

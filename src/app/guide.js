@@ -25,7 +25,7 @@ function setupGuide({ dir, log = () => {}, store, now = () => Date.now(), platfo
     const ok = !!plan.root && checkRoot(plan.root);
     let found = [], leaves = [];
     if (ok) { try { found = await guided.findBoards(plan.root, { valid: validator(), read }); } catch { found = []; } }
-    if (ok) { try { if (choosing || !await guided.readPaired(plan.root)) leaves = await guided.findLeaves(plan.root, plan.installationId); } catch { leaves = []; } }
+    if (ok) { try { const systems = await guided.readPaired(plan.root); if (choosing || !systems) leaves = await guided.openLeaves(plan.root, plan.installationId, systems); } catch { leaves = []; } }
     return rule.setupScreen({ settings, settingsProblem: problem, states, draft: plan, done, found, rootOk: ok, paired: guided.pairedKey(dir),
       leaves, nowMs: now(), setupProblem: setupProblem || null, platform });
   }

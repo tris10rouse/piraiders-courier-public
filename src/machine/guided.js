@@ -142,10 +142,16 @@ async function readPaired(root) {
 // The folder a code belongs in. The list says it: its own folder, also one with reports in it (this machine was set up
 // again), and never another machine's while this one is still paired as itself. Without that list, or with a code it doesn't
 // know yet: pickLeaf, as before. done: this machine is set up (setup.json), not going through the steps.
+// The fresh folders a code the list doesn't know can be for: never one the list already names, which has a code of its own
+// (taken by the wrong machine otherwise, while the list is behind).
+async function openLeaves(root, current, systems) {
+  const listed = new Set((systems || []).map(s => s.installationId));
+  return (await findLeaves(root, current)).filter(l => l.name === current || !listed.has(l.name));
+}
 async function leafFor({ root, current, chosen, keyId, secret, done }) {
   const systems = await readPaired(root), made = paired.systemOfCode(systems, { keyId, secret });
   if (!made) {
-    const leaf = rule.pickLeaf(await findLeaves(root, current), current, chosen), own = leaf.ok && (systems || []).find(s => s.installationId === leaf.installationId);
+    const leaf = rule.pickLeaf(await openLeaves(root, current, systems), current, chosen), own = leaf.ok && (systems || []).find(s => s.installationId === leaf.installationId);
     // A code from before Pair again…: the list has a newer key number for this folder.
     return own && Number(keyId.slice(1)) < Number(own.keyId.slice(1)) ? { ok: false, code: 'REPORT_PAIRING_CODE_INVALID' } : leaf;
   }
@@ -279,4 +285,4 @@ async function practice({ dir, plan, settings, states, valid, nowMs, read = mach
   return { items, drives: drives.map(d => ({ jobs: d.jobs, freeBytes: d.freeBytes })), folders };
 }
 
-module.exports = { loadDraft, saveDraft, currentPlan, changePlan, rootOk, findBoards, findLeaves, readPaired, claimLeaf, pair, pairedKey, start, practice, DRAFT };
+module.exports = { loadDraft, saveDraft, currentPlan, changePlan, rootOk, findBoards, findLeaves, openLeaves, readPaired, claimLeaf, pair, pairedKey, start, practice, DRAFT };
